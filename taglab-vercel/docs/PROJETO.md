@@ -18,7 +18,7 @@ Todas as áreas usam o tema claro/escuro. Botões no cabeçalho controlam págin
 
 ## Executar e testar
 
-O site de produção continua estático e sem build. Na pasta `taglab-vercel`:
+A prática é servida por arquivos estáticos, sem build. O login opcional usa uma Vercel Function. Na pasta `taglab-vercel`:
 
 ```bash
 python -m http.server 8000 --directory public
@@ -88,7 +88,7 @@ UPD aceita apenas e-mails sintéticos permitidos e a faixa de telefone fictício
 
 Registros têm versão, nível, origem, data, ambiente e, quando pertinente, evento ou referência. `verifiedByTutor` permanece false. Missões exigem evidência e explicação para concluir a autoavaliação. Requisitos prévios não bloqueiam estudo livre. Textos das missões são salvos localmente; não inserir dados pessoais nem credenciais.
 
-A área de tutoria prepara contexto, quatro critérios da rubrica, dúvidas e progresso. Exporta um JSON editável para o fluxo da equipe. Não há notas protegidas, sincronização, turmas ou login. A revisão do tutor deve ocorrer no processo externo já usado pela equipe; um futuro portal exige autenticação e controles de acesso.
+A área de tutoria prepara contexto, quatro critérios da rubrica, dúvidas e progresso. Exporta um JSON editável para o fluxo da equipe. A área conectada de conta acrescenta login DP6, tutor responsável, resumo e orientações no D1, conforme [TUTORIA.md](TUTORIA.md). Não há notas certificadas, sincronização automática do estudo local ou turmas. Orientações podem ser registradas na área conectada. A aprovação formal de competências continua no processo da equipe; o JSON local não é uma aprovação.
 
 ## CSV e funções
 
@@ -136,3 +136,7 @@ Manutenção técnica responde por código e testes; revisão de conteúdo, por 
 - https://playwright.dev/docs/ci
 - https://nodejs.org/en/about/previous-releases
 - https://vercel.com/docs/deployments/environments
+
+## Tutoria conectada
+
+A implementação de login DP6, vínculo tutor/aluno, resumo de estudo e feedback é descrita em [TUTORIA.md](TUTORIA.md), que atualiza o planejamento histórico da área de tutor. A aplicação usa a central Cloudflare/D1 separada e uma Vercel Function de sessão, mantendo a prática estática sem conta. A preparação local do relato permanece independente do envio do resumo.
