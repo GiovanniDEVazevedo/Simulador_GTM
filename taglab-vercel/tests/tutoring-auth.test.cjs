@@ -21,6 +21,9 @@ test('callback sem cookie, com estado diferente ou expirado não acessa a centra
  assert.equal((await request('callback?code='+code+'&state='+'X'.repeat(43),{cookie,fetcher})).statusCode,401);
  assert.equal((await request('callback?code='+code+'&state='+pending.state,{cookie,fetcher,clock:()=>now()+300001})).statusCode,401);assert.equal(calls,0);
 });
+test('callback inválido não desconecta sessão existente nem apaga o cookie da conta',async()=>{
+ const {cookie}=await start();const r=await request('callback?code='+code+'&state='+'X'.repeat(43),{cookie:cookie+'; __Host-taglab_session='+token});assert.equal(r.statusCode,401);assert.match(r.headers['set-cookie'],/^__Host-taglab_login=/);assert(!String(r.headers['set-cookie']).includes('__Host-taglab_session'));
+});
 test('proxy usa somente a sessão HttpOnly e ignora identidade enviada pelo cliente',async()=>{
  let options;const r=await request('me',{cookie:'__Host-taglab_session='+token,headers:{authorization:'Bearer forged','cf-access-jwt-assertion':'forged'},fetcher:async(url,o)=>{options=o;return Response.json({user:{email:'a@dp6.com.br'}})}});
  assert.equal(r.statusCode,200);assert.equal(options.headers.Authorization,'Bearer '+token);assert.equal(options.headers['cf-access-jwt-assertion'],undefined);assert.equal(options.headers.cookie,undefined);assert(!r.body.includes(token));assert.equal(r.headers['cache-control'],'no-store');

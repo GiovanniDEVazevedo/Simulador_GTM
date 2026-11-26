@@ -17,6 +17,7 @@ function createHandler({env=process.env,fetcher=globalThis.fetch,now=()=>Date.no
   res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
   const json=(data,status=200)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify(data))};
   const redirect=target=>{res.statusCode=303;res.setHeader('Location',target);res.end()};
+  let proxyRequest=false;
   try{
    const app=origin(env.TAGLAB_APP_ORIGIN),control=origin(env.TAGLAB_CONTROL_URL),callback=app+'/api/learning/callback';
    const url=new URL(req.url,app),action=req.query?.action||url.searchParams.get('action')||url.pathname.split('/').at(-1);
@@ -52,6 +53,7 @@ function createHandler({env=process.env,fetcher=globalThis.fetch,now=()=>Date.no
    if(!methods[action])throw new HTTPError(404,'Endpoint não encontrado.');
    if(req.method!==methods[action])throw new HTTPError(405,'Método não permitido.');
    if(req.method==='POST'&&req.headers.origin!==app)throw new HTTPError(403,'Origem inválida. Atualize a página do TagLab.');
+   proxyRequest=true;
    const token=cookies[SESSION];
    if(action==='logout'){
     // Invalidate centrally before acknowledging logout; the browser cookie is cleared even on failure.
@@ -63,7 +65,7 @@ function createHandler({env=process.env,fetcher=globalThis.fetch,now=()=>Date.no
    const data=await call(action,{method:req.method,headers:{Authorization:'Bearer '+token},...(input?{body:JSON.stringify(input)}:{})});
    return json(data);
   }catch(error){
-   if(error.status===401)res.setHeader('Set-Cookie',[cookie(SESSION,'',0),cookie(LOGIN,'',0)]);
+   if(error.status===401&&proxyRequest)res.setHeader('Set-Cookie',cookie(SESSION,'',0));
    return json({error:error instanceof HTTPError?error.message:'Não foi possível acessar a tutoria.'},error instanceof HTTPError?error.status:500);
   }
  };
