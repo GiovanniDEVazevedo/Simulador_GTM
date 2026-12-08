@@ -3,5 +3,8 @@
   "framework": null,
   "buildCommand": "",
   "installCommand": "",
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "rewrites": [
+    {"source": "/api/learning/:action", "destination": "/api/learning?action=:action"}
+  ]
 }

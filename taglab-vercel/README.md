@@ -1,5 +1,7 @@
 # TagLab — GTM, GTG e GA4
 
+A versão de tutoria acrescenta login DP6 opcional, vínculo tutor/aluno, resumo e orientações. Veja [docs/TUTORIA.md](docs/TUTORIA.md) para ativar a Function na Vercel e a conexão com o TagLab Control. A prática sem conta continua disponível.
+
 O padrão é **GTM-KW59VB3X**, carregado no `<head>` para testes de acionadores e tags. A alternativa GA4 direto usa **G-K3P3QWNJ38** e envia eventos sem depender de tags criadas no GTM. Apenas um modo de carregamento é executado por vez.
 
 ## Evolução de aprendizagem prática e cenários reais
@@ -9,7 +11,7 @@ A implementação de 19/10/2026 acrescenta **5 missões**, revisão por **7 comp
 - **Missões:** estudo, requisitos orientativos, evidência e explicação; conclusão como autoavaliação.
 - **Prática:** contrato de purchase/add_to_cart, falhas isoladas, CSV sintético e funções em executor isolado.
 - **Cenários reais:** decisões de ferramentas, operação simulada com relógio virtual e roteiros de validação externa.
-- **Revisão com tutor:** rubrica e JSON para o fluxo da equipe; sem login, turma ou aprovação protegida.
+- **Revisão com tutor:** login DP6 opcional, responsável por aluno, resumo compartilhado e orientações; a rubrica e o JSON local continuam disponíveis, sem aprovação automática de competências.
 - **Base:** armazenamento resiliente, níveis de evidência e consentimento separado por modo. O cabeçalho mostra e oculta páginas e dataLayer.
 
 **No modo GTM, instale o modelo de consentimento descrito em [consentimento-gtm.md](public/consentimento-gtm.md).** O envio armado de UPD requer essa ligação. O site fornece o código, mas não altera seu contêiner automaticamente.
@@ -147,7 +149,7 @@ A aba **Exercícios & questionário** oferece **96 questões autorais**, **8 tem
 - Acompanhe as questões distintas corrigidas, as respostas acumuladas por tema e as últimas 30 tentativas. Cada nota mostra seu denominador; seleções diferentes não são notas equivalentes. Novas tentativas também registram versão do banco e IDs do escopo; registros antigos sem esses dados continuam identificados como versão não registrada.
 - Baixe o banco completo ou exporte seu progresso em JSON. A exportação **Moodle GIFT** mantém categorias, IDs, alternativas, gabaritos, explicações, impacto e fontes; configure a importação, feedback e tentativas no LMS. A importação em uma instância real ainda precisa ser validada.
 
-Respostas, marcações, tarefas e histórico ficam no armazenamento local deste navegador (`taglab_learning_v2`). O progresso antigo de 12 questões é migrado; sua melhor nota é preservada como legado, sem equipará-la ao banco de 96 itens. O módulo não envia respostas ou notas ao dataLayer/GA4; tags externas podem observar interações gerais. Limpar o navegador elimina o progresso, salvo se você tiver exportado uma cópia. Não há sincronização, login de aluno, importação de progresso ou painel protegido do tutor. A área Revisão com tutor prepara uma exportação para avaliação no fluxo da equipe.
+Respostas, marcações, tarefas e histórico ficam no armazenamento local deste navegador (`taglab_learning_v2`). O progresso antigo de 12 questões é migrado; sua melhor nota é preservada como legado, sem equipará-la ao banco de 96 itens. O módulo não envia respostas ou notas ao dataLayer/GA4; tags externas podem observar interações gerais. Limpar o navegador elimina o progresso, salvo se você tiver exportado uma cópia. Não há sincronização automática nem importação do progresso entre dispositivos. O login opcional permite compartilhar um resumo e consultar o tutor e suas orientações, conforme [docs/TUTORIA.md](docs/TUTORIA.md). A preparação local da revisão continua disponível para exportação.
 
 Os desafios são autoavaliação: marcar uma tarefa não verifica a conta Google, a implantação ou a entrega de uma conversão. Gabaritos e fontes são públicos para estudo; o recurso não serve como prova sigilosa de seleção.
 
