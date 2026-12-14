@@ -18,6 +18,22 @@
  function progressText(p){return p?`${p.answered} questões praticadas · ${p.correct} acertos em ${p.attempts} respostas · ${p.tasksCompleted} atividades marcadas · banco ${p.bankVersion}`:'Nenhum resumo compartilhado.'}
  async function mutate(path,input,success){if(busy)return false;busy=true;render();try{await api(path,input);await load();message(success);return true}catch(e){message(e.message,true);if(e.status===401){data=null;render()}return false}finally{busy=false;render()}}
  async function load(){try{data=await api('me');render();message('Conta conectada. A tutoria é visível apenas às pessoas autorizadas.')}catch(e){data=null;render();message(e.status===401?'Entre com sua conta DP6 para ver seu tutor e compartilhar seu progresso.':e.message,e.status!==401)}}
+ function renderStudy(progress){
+  const local=summary();
+  progress.replaceChildren();
+  progress.append(el('h4','Progresso neste navegador'));
+  if(local){
+    const stats=el('dl',undefined,'tutoring-stats');
+    for(const [label,n] of [['Questões praticadas',local.answered],['Tentativas',local.attempts],['Acertos',local.correct],['Atividades concluídas',local.tasksCompleted]]){
+      const cell=el('div',undefined,'tutoring-stat');
+      cell.append(el('dt',label),el('dd',String(n)));stats.append(cell);
+    }
+    progress.append(stats,button('Compartilhar meu resumo com o tutor',()=>mutate('progress',local,'Resumo compartilhado. O tutor já pode consultá-lo.')));
+  }else progress.append(el('p','O resumo aparece quando o conteúdo de estudo terminar de carregar.','tutoring-empty'));
+  progress.append(el('p','Compartilhe apenas o progresso que você realizou neste navegador. Enviamos somente contagens do questionário e das atividades; os payloads dos laboratórios ficam no navegador.','muted'));
+  progress.append(el('p','Autoavaliação de estudo. Os resultados são editáveis no navegador e não comprovam domínio ou recebimento de eventos nas ferramentas Google.','muted'));
+
+ }
  function render(){
   root.replaceChildren();
   const top=el('div',undefined,'section-top'),heading=el('div');heading.append(el('span','CONTA E ACOMPANHAMENTO','eyebrow'),el('h3',data?'Minha tutoria':'Conecte sua conta DP6'));top.append(heading);root.append(top);
@@ -48,19 +64,9 @@
   overview.append(shared);
   root.append(overview);
 
-  const local=summary();
   const progress=el('section',undefined,'tutoring-card tutoring-study');
-  progress.append(el('h4','Progresso neste navegador'));
-  if(local){
-    const stats=el('dl',undefined,'tutoring-stats');
-    for(const [label,n] of [['Questões praticadas',local.answered],['Tentativas',local.attempts],['Acertos',local.correct],['Atividades concluídas',local.tasksCompleted]]){
-      const cell=el('div',undefined,'tutoring-stat');
-      cell.append(el('dt',label),el('dd',String(n)));stats.append(cell);
-    }
-    progress.append(stats,button('Compartilhar meu resumo com o tutor',()=>mutate('progress',local,'Resumo compartilhado. O tutor já pode consultá-lo.')));
-  }else progress.append(el('p','Não foi possível ler o progresso deste navegador.','tutoring-empty'));
-  progress.append(el('p','Compartilhe apenas o progresso que você realizou neste navegador. Enviamos somente contagens do questionário e das atividades; os payloads dos laboratórios ficam no navegador.','muted'));
-  progress.append(el('p','Autoavaliação de estudo. Os resultados são editáveis no navegador e não comprovam domínio ou recebimento de eventos nas ferramentas Google.','muted'));
+  progress.id='tutoring-study';
+  renderStudy(progress);
   root.append(progress);
 
   const feedback=el('section',undefined,'tutoring-card tutoring-guidance');
@@ -79,5 +85,9 @@
   }
  }
  document.querySelector('#account-open')?.addEventListener('click',()=>{window.TagLab?.navigate('tutoria');load()});
+ window.addEventListener?.('taglab:content-ready',()=>{
+  const progress=document.querySelector('#tutoring-study');
+  if(data&&progress)renderStudy(progress);
+ });
  render();load();
 })();
