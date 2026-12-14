@@ -32,7 +32,7 @@ const text=(page,selector)=>page.locator(selector).innerText();
 test('full application boots with blocked storage and every tab remains usable',async()=>{
  for(const blocked of ['get','set']){const s=await open({blocked});try{
   for(const tab of ['loja','interacoes','upd','offline','exercicios','desafios','missoes','pratica','cenarios','tutoria','consentimento','config','guia']){await navigate(s.page,tab);assert(await s.page.locator('#'+tab).isVisible(),tab)}
-  await s.page.locator('#header-options summary').click();await s.page.locator('#toggle-theme').click();await s.page.locator('#toggle-monitor').click();await s.page.keyboard.press('Escape');await s.page.locator('#toggle-navigation').click();assert.match(await text(s.page,'#storage-status'),/sessão/);assert.deepEqual(s.errors,[]);
+  await s.page.locator('#toggle-theme').click();await s.page.locator('#toggle-monitor').click();await s.page.locator('#toggle-navigation').click();assert.match(await text(s.page,'#storage-status'),/sessão/);assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}}
 });
 test('corrupt saved configuration falls back safely and loaders remain exclusive for the three modes',async()=>{
@@ -92,7 +92,7 @@ test('API virtual clock, gateway diagnosis and tutor export retain simulation an
 });
 test('mobile dark layout and menu controls are usable without horizontal overflow',async()=>{
  const s=await open({viewport:{width:390,height:844}});try{
-  await s.page.locator('#toggle-navigation').click();assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'true');await s.page.locator('nav button[data-tab="missoes"]').click();assert(await s.page.locator('#missoes').isVisible());await s.page.locator('#toggle-navigation').click();await s.page.locator('#header-options summary').click();await s.page.locator('#toggle-monitor').click();await s.page.locator('#toggle-theme').click();await s.page.keyboard.press('Escape');
+  await s.page.locator('#toggle-navigation').click();assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'true');await s.page.locator('nav button[data-tab="missoes"]').click();assert(await s.page.locator('#missoes').isVisible());await s.page.locator('#toggle-navigation').click();await s.page.locator('#toggle-monitor').click();await s.page.locator('#toggle-theme').click();
   for(const tab of ['missoes','pratica','cenarios','tutoria']){await navigate(s.page,tab);const overflow=await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert.equal(overflow,false,tab)}
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
@@ -101,29 +101,30 @@ test('mobile dark layout and menu controls are usable without horizontal overflo
 test('central catalog supplies questions, activities and trails while preserving local study progress',async()=>{const s=await open({remote:'good'});try{await navigate(s.page,'exercicios');assert.match(await text(s.page,'#central-content-status'),/versão 99/);assert.equal(await s.page.evaluate(()=>TagLabLearning.questions.length),97);assert(await s.page.getByText('Trilha do time na central',{exact:false}).isVisible());await s.page.getByText('Trilha do time na central',{exact:false}).click();await s.page.getByRole('button',{name:'Estudar questões desta trilha',exact:true}).click();assert.match(await text(s.page,'#learning-questions'),/nova central/);assert.deepEqual(s.errors,[]);}finally{await s.context.close()}});
 test('central failure keeps the bundled bank and all laboratories usable',async()=>{const s=await open({remote:'failure'});try{await navigate(s.page,'exercicios');assert.match(await text(s.page,'#central-content-status'),/preservado/);assert.equal(await s.page.evaluate(()=>TagLabLearning.questions.length),96);await navigate(s.page,'pratica');assert(await s.page.locator('#pratica').isVisible());assert.deepEqual(s.errors,[]);}finally{await s.context.close()}});
 
-test('compact header groups secondary actions, restores focus and keeps configuration reachable',async()=>{
+test('header uses icon toggles, links the active tag to settings and keeps tutoring last',async()=>{
  for(const viewport of [{width:1440,height:900},{width:320,height:640}]){
-  const s=await open({viewport});
+  const s=await open({mode:'gtm',viewport});
   try{
-   const header=s.page.locator('.workspace-header'),options=header.locator('#header-options'),summary=options.locator('summary');
-   assert(await header.locator('#account-open').isVisible());
-   assert(await header.locator('#toggle-navigation').isVisible());
-   assert.equal(await header.locator('#toggle-theme').isVisible(),false);
-   await summary.focus();
-   await s.page.keyboard.press('Enter');
-   assert(await header.locator('#toggle-theme').isVisible());
-   const panel=options.locator('.header-options-panel');
-   const bounds=await panel.boundingBox();
-   assert(bounds && bounds.x>=0 && bounds.x+bounds.width<=viewport.width+1);
-   await header.locator('#toggle-monitor').focus();
-   await s.page.keyboard.press('Escape');
-   assert.equal(await options.evaluate(el=>el.open),false);
-   assert(await summary.evaluate(el=>el===document.activeElement));
-   await summary.click();
-   await options.getByRole('button',{name:'Conectar tags',exact:true}).click();
-   assert(await s.page.locator('#config').isVisible());
-   assert.equal(await options.evaluate(el=>el.open),false);
-   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+   const header=s.page.locator('.workspace-header');
+   const nav=header.locator('#toggle-navigation');
+   assert.equal(await nav.innerText(),'');
+   assert.match(await nav.getAttribute('aria-label'),/páginas/);
+   if(await nav.getAttribute('aria-expanded')==='false')await nav.click();
+   const tutoring=s.page.locator('.sidebar nav button').last();
+   assert.equal(await tutoring.innerText(),'Minha Tutoria');
+   await tutoring.click();
+   assert(await s.page.locator('#tutoria').isVisible());
+   assert.equal(await header.locator('#account-open').count(),0);
+   const theme=header.locator('#toggle-theme');
+   const before=await theme.getAttribute('aria-pressed');
+   await theme.click();
+   assert.notEqual(await theme.getAttribute('aria-pressed'),before);
+   assert(await theme.locator(before==='true'?'.icon-moon':'.icon-sun').isVisible());
+   const monitor=header.locator('#toggle-monitor'),monitorOpen=await monitor.getAttribute('aria-expanded');
+   await monitor.click();assert.notEqual(await monitor.getAttribute('aria-expanded'),monitorOpen);
+   const tag=header.locator('#connection');assert.equal(await tag.innerText(),'GTM-KW59VB3X');
+   await tag.click();assert(await s.page.locator('#config').isVisible());
+   assert(await header.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    assert.deepEqual(s.errors,[]);
   }finally{await s.context.close()}
  }

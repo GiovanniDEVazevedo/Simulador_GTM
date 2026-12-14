@@ -124,23 +124,55 @@ header{height:auto;min-height:76px;padding-top:14px;padding-bottom:14px;flex-wra
 @media(max-width:550px){.challenge-toolbar{padding:16px}.challenge-toolbar label,.challenge-toolbar .challenge-picker{flex-basis:100%}.challenge-navigation{margin-left:auto}.challenge-heading,.challenge-description,.challenge-editorpane{padding:18px}.challenge-code{font-size:11px;padding:12px}.challenge-heading h3{font-size:1.1rem}.challenge-description{border-right:0}.challenge-editorpane .quiz-question{padding:12px}.challenge-progressbar{gap:6px}.challenge-progressbar>span{flex-basis:100%}}
 
 
-/* Toolbar: keep navigation and tutoring visible; group secondary controls. */
-.workspace-header { min-height: 64px; gap: 8px 18px; padding-block: 10px; }
-.workspace-header .header-context { display: flex; flex: 1 1 190px; min-width: 0; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
-.workspace-header #page-name { font-size: .875rem; font-weight: 700; overflow-wrap: anywhere; }
-.workspace-header .header-right { gap: 6px; }
-.workspace-header .header-right > button, .header-options > summary { color: #34435a; background: #f4f6fa; border: 1px solid var(--border); border-radius: 7px; padding: 7px 10px; min-height: 36px; font-size: .75rem; font-weight: 650; }
-.header-options { position: relative; margin: 0; padding: 0; border: 0; background: transparent; min-width: 0; }
-.header-options > summary { display: flex; align-items: center; gap: 7px; cursor: pointer; list-style: none; }
-.header-options > summary::-webkit-details-marker { display: none; }
-.header-options > summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.header-options[open] > summary::after { transform: rotate(225deg); margin-top: 3px; }
-.header-options-panel { position: absolute; z-index: 18; top: calc(100% + 6px); right: 0; width: min(212px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 9px; background: white; box-shadow: 0 8px 22px #1926382b; }
-.header-options-panel > button { display: flex; align-items: center; justify-content: flex-start; width: 100%; min-height: 38px; padding: 7px 9px; text-align: left; }
-.header-options-panel .theme-label { display: inline; }
-[data-theme=dark] .workspace-header .header-right > button, [data-theme=dark] .header-options > summary, [data-theme=dark] .header-options-panel { background: #19283d; color: #e5edf8; }
+/* TagLab chrome and primary actions: palette sampled from the DP6 mark. */
+:root {
+  --dp6-ink: #1d1d1b;
+  --dp6-amber: #ffae00;
+  --dp6-light: #f7f6f3;
+  --border: #e5e1d8;
+  color: var(--dp6-ink);
+  background: var(--dp6-light);
+}
+:root[data-theme=dark] {
+  --border: #47443b;
+  color: #f3f1eb;
+  background: #151514;
+}
+.sidebar, .workspace-header, .monitor { background: var(--dp6-ink); color: #f3f1eb; border-color: #3c3932; }
+[data-theme=dark] .sidebar, [data-theme=dark] .workspace-header, [data-theme=dark] .monitor { background: var(--dp6-ink); color: #f3f1eb; border-color: #3c3932; }
+.sidebar .brand, [data-theme=dark] .sidebar .brand, .sidebar nav button, [data-theme=dark] .sidebar nav button, .sidebar .ghost { color: #f3f1eb; }
+.sidebar .side-label, .sidebar .side-bottom p, .sidebar .side-bottom .mono { color: #bfbab0; }
+.sidebar .side-bottom { border-color: #484238; }
+.sidebar nav button:hover, [data-theme=dark] .sidebar nav button:hover { background: #39342b; }
+.sidebar nav button.active, [data-theme=dark] .sidebar nav button.active { background: var(--dp6-amber); color: var(--dp6-ink); }
+.sidebar .brandmark, [data-theme=dark] .sidebar .brandmark { background: var(--dp6-amber); color: var(--dp6-ink); }
+.sidebar .beta, [data-theme=dark] .sidebar .beta { background: #42330f; color: #ffca55; }
+.sidebar nav #account-open { margin-top: 8px; border-top: 1px solid #484238; }
+.workspace-header { min-height: 64px; gap: 6px 14px; padding-block: 8px; }
+.workspace-header .header-context { display: flex; align-items: center; flex: 1 1 175px; gap: 10px; min-width: 0; }
+.workspace-header #page-name, [data-theme=dark] .workspace-header #page-name { color: #f8f5ef; font-size: .875rem; font-weight: 680; overflow-wrap: anywhere; }
+.workspace-header .header-right { gap: 7px; }
+.workspace-header button.secondary, [data-theme=dark] .workspace-header button.secondary { min-height: 40px; background: #2f2e2a; color: #f5f1e9; border: 1px solid #5a5448; box-shadow: none; }
+.workspace-header .header-icon { display: inline-grid; place-items: center; flex: 0 0 40px; width: 40px; padding: 0; }
+.workspace-header .icon-sun, [data-theme=dark] .workspace-header .icon-moon { display: none; }
+[data-theme=dark] .workspace-header .icon-sun { display: block; }
+.workspace-header .tag-connection { min-height: 40px; background: #183761; color: #d3e7ff; border: 1px solid #5075a6; white-space: nowrap; font: 650 .75rem ui-monospace,monospace; }
+.workspace-header .tag-connection[data-connection-status=error] { border-color: #e78b8b; }
+.workspace-header button:focus-visible, .sidebar button:focus-visible, .sidebar a:focus-visible { outline-color: var(--dp6-amber); }
+main button:not(.secondary):not(.ghost):not(.quiz-option), main .learning-tabs button[aria-pressed=true] { background: var(--dp6-amber); color: var(--dp6-ink); }
+main .intro h1 span { color: #8b5300; }
+[data-theme=dark] main .intro h1 span { color: #ffbc32; }
+[data-theme=dark] .card, [data-theme=dark] .product { background: #242320; }
+.monitor .eyebrow { color: #ffbe3b; }
+@media (max-width: 1000px) {
+  .workspace-header .tag-connection { display: inline-flex; align-items: center; }
+}
+@media (max-width: 850px) {
+  .sidebar nav #account-open { margin-top: 0; margin-left: 6px; border-top: 0; border-left: 1px solid #665735; }
+}
 @media (max-width: 550px) {
-  .workspace-header { padding-inline: 14px; }
+  .workspace-header { padding-inline: 12px; }
+  .workspace-header .header-context { flex-basis: 100%; }
   .workspace-header .header-right { margin-left: 0; justify-content: flex-start; }
-  .workspace-header .header-context .pill { margin: 0; }
+  .workspace-header #toggle-monitor { padding: 7px 9px; }
 }

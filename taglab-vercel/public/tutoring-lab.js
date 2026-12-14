@@ -40,6 +40,6 @@
     const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);team.append(card)}root.append(team);
   }
  }
- document.querySelector('#account-open')?.addEventListener('click',()=>{window.TagLab?.navigate('tutoria');load()});
+ window.addEventListener('taglab:navigate',e=>{if(e.detail==='tutoria')load()});
  render();load();
 })();
