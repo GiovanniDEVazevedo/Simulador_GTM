@@ -65,3 +65,22 @@ let navigationHidden=TagLabStorage.getItem('taglab_navigation_hidden');
 if(navigationHidden===null)navigationHidden=window.matchMedia('(max-width:850px)').matches;else navigationHidden=navigationHidden==='true';
 function renderNavigation(){document.body.classList.toggle('navigation-hidden',navigationHidden);navigationToggle.setAttribute('aria-expanded',String(!navigationHidden));navigationToggle.textContent=navigationHidden?'Mostrar páginas':'Ocultar páginas'}
 navigationToggle.onclick=()=>{navigationHidden=!navigationHidden;TagLabStorage.setItem('taglab_navigation_hidden',String(navigationHidden));renderNavigation()};renderNavigation();
+
+
+// Preserve native disclosure behavior while supporting escape and outside clicks.
+const headerOptions=$('#header-options');
+if(headerOptions){
+  const trigger=headerOptions.querySelector('summary');
+  const closeOptions=(restoreFocus=false)=>{
+    if(!headerOptions.open)return;
+    headerOptions.open=false;
+    if(restoreFocus)trigger.focus();
+  };
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && headerOptions.open){e.preventDefault();closeOptions(headerOptions.contains(document.activeElement))}
+  });
+  document.addEventListener('pointerdown',e=>{
+    if(!headerOptions.contains(e.target))closeOptions();
+  });
+  window.addEventListener('taglab:navigate',()=>closeOptions(headerOptions.contains(document.activeElement)));
+}
