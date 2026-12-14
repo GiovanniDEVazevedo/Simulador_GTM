@@ -8,7 +8,7 @@ before(async()=>{
  console.log('Browser validation:',browser.version());
 });
 after(async()=>{if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve))});
-async function open({mode='layer',blocked='',viewport={width:1440,height:1000},corrupt=false,remote=''}={}){
+async function open({mode='layer',blocked='',viewport={width:1440,height:1000},corrupt=false,remote='',tutoring=null}={}){
  const context=await browser.newContext({viewport}),page=await context.newPage(),errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));
  await context.route('**/*',route=>{const url=route.request().url();
@@ -18,13 +18,21 @@ async function open({mode='layer',blocked='',viewport={width:1440,height:1000},c
    const bank=structuredClone(require('../public/question-bank.js'));bank.schemaVersion=1;bank.version=99;bank.questions.push({...bank.questions[0],id:'central-new-question',question:'Esta questão foi publicada pelo time na nova central?'});bank.activities=require('../public/learning-core.js').tasks.map(t=>({...t,questionIds:[]}));bank.trails=[{id:'central-new-trail',title:'Trilha do time na central',description:'Uma trilha nova publicada para praticar.',objective:'Estudar a pergunta publicada pelo time.',steps:['Resolver a questão da trilha.'],questionIds:['central-new-question'],activityIds:[bank.activities[0].id],prerequisites:[],estimatedMinutes:20}];bank.suggestions=[];
    return route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':origin},body:JSON.stringify(bank)});
   }
+  if(tutoring&&url===origin+'/api/learning/me')return route.fulfill({json:tutoring});
   if(url.startsWith(origin))return route.continue();external.push(url);return route.fulfill({status:200,contentType:'application/javascript',body:''})});
  await context.addInitScript(({mode,blocked,corrupt})=>{
   localStorage.setItem('taglab_config',corrupt?'{':JSON.stringify({mode,gtm:'GTM-KW59VB3X',ga:'G-K3P3QWNJ38',gateway:'',debug:true}));
   if(blocked==='get')Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError')}});
   if(blocked==='set')Storage.prototype.setItem=function(){throw new DOMException('quota','QuotaExceededError')};
  },{mode,blocked,corrupt});
- await page.goto(origin,{waitUntil:'load'});await page.waitForFunction(()=>window.TagLab&&window.TagLabMissions&&window.TagLabRunner);
+ try{
+  await page.goto(origin,{waitUntil:'load'});
+  if(errors.length)throw Error('Erros JavaScript na abertura: '+errors.join(' | '));
+  await page.waitForFunction(()=>window.TagLab&&window.TagLabMissions&&window.TagLabRunner,null,{timeout:10000});
+ }catch(cause){
+  await context.close();
+  throw Error('O TagLab não iniciou no navegador. '+(errors.length?errors.join(' | '):cause.message),{cause});
+ }
  return {page,context,errors,external};
 }
 const navigate=(page,tab)=>page.evaluate(tab=>window.TagLab.navigate(tab),tab);
@@ -92,7 +100,7 @@ test('API virtual clock, gateway diagnosis and tutor export retain simulation an
 });
 test('mobile dark layout and menu controls are usable without horizontal overflow',async()=>{
  const s=await open({viewport:{width:390,height:844}});try{
-  await s.page.locator('#toggle-navigation').click();assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'true');await s.page.locator('nav button[data-tab="missoes"]').click();assert(await s.page.locator('#missoes').isVisible());await s.page.locator('#toggle-navigation').click();await s.page.locator('#toggle-monitor').click();await s.page.locator('#toggle-theme').click();
+  await s.page.locator('#toggle-navigation').click();assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'true');await s.page.locator('nav button[data-tab="missoes"]').click();assert(await s.page.locator('#missoes').isVisible());assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'false');await s.page.locator('#toggle-monitor').click();await s.page.locator('#toggle-theme').click();
   for(const tab of ['missoes','pratica','cenarios','tutoria']){await navigate(s.page,tab);const overflow=await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert.equal(overflow,false,tab)}
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
@@ -106,7 +114,7 @@ test('header uses icon toggles, links the active tag to settings and keeps tutor
   const s=await open({mode:'gtm',viewport});
   try{
    const header=s.page.locator('.workspace-header');
-   const nav=header.locator('#toggle-navigation');
+   const nav=s.page.locator('#toggle-navigation');
    assert.equal(await nav.innerText(),'');
    assert.match(await nav.getAttribute('aria-label'),/páginas/);
    if(await nav.getAttribute('aria-expanded')==='false')await nav.click();
@@ -159,6 +167,60 @@ test('DP6 palette reaches study controls, plan and tutoring in both themes',asyn
    await s.page.getByRole('link',{name:'Entrar com DP6'}).waitFor();
    assert.equal(await css('.tutoring-link','backgroundColor'),'rgb(255, 174, 0)');
   }
+  assert.deepEqual(s.errors,[]);
+ }finally{await s.context.close()}
+});
+
+test('navigation button moves, restores focus and respects reduced motion',async()=>{
+ for(const viewport of [{width:1440,height:900},{width:390,height:620}]){
+  const s=await open({viewport});
+  try{
+   const mobile=viewport.width<=1000, sidebar=s.page.locator('#site-navigation'), toggle=s.page.locator('#toggle-navigation');
+   const parent=()=>toggle.evaluate(el=>el.parentElement.id);
+   assert.equal(await toggle.count(),1);
+   assert.equal(await parent(),mobile?'navigation-open-slot':'navigation-close-slot');
+   if(mobile)await toggle.click();
+   assert.equal(await parent(),'navigation-close-slot');
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   assert(await toggle.locator('.navigation-cross').isVisible());
+   if(mobile)assert(await s.page.locator('.shell').evaluate(el=>el.inert));
+   await toggle.focus();
+   await s.page.keyboard.press('Escape');
+   assert.equal(await parent(),'navigation-open-slot');
+   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+   assert(await toggle.evaluate(el=>el===document.activeElement));
+   assert(await sidebar.evaluate(el=>el.inert));
+   assert.equal(await s.page.locator('.shell').evaluate(el=>el.inert),false);
+   await s.page.emulateMedia({reducedMotion:'reduce'});
+   await s.page.locator('body.navigation-ready').waitFor({state:'attached'});
+   assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+   await toggle.click();
+   assert.equal(await parent(),'navigation-close-slot');
+   await sidebar.getByRole('button',{name:/Missões de aprendizagem/}).click();
+   assert.equal(await sidebar.locator('button[data-tab="missoes"]').getAttribute('aria-current'),'page');
+   assert.equal(await parent(),mobile?'navigation-open-slot':'navigation-close-slot');
+   assert(await s.page.locator('#missoes').isVisible());
+   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+   assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close()}
+ }
+});
+
+test('signed-in tutoring shows profile, progress and feedback without overflow at 320px',async()=>{
+ const s=await open({viewport:{width:320,height:640},tutoring:{
+  user:{name:'Pessoa de teste',email:'pessoa.com.email.longo@dp6.com.br',isTutor:false},
+  tutor:{name:'Tutor de teste',email:'tutor@dp6.com.br'},mentees:[],progress:null,
+  feedback:[{created_at:'2026-12-10T12:00:00Z',tutor_email:'tutor@dp6.com.br',message:'Revisar o acionador de teste.'}]
+ }});
+ try{
+  await navigate(s.page,'tutoria');
+  await s.page.getByText('Pessoa de teste',{exact:true}).waitFor();
+  assert(await s.page.getByText('Tutor de teste',{exact:true}).isVisible());
+  await s.page.locator('.tutoring-stats dt').first().waitFor();
+  assert.equal(await s.page.locator('.tutoring-stats dt').count(),4);
+  assert(await s.page.getByText('Revisar o acionador de teste.',{exact:true}).isVisible());
+  assert(await s.page.getByRole('button',{name:'Compartilhar meu resumo com o tutor'}).isVisible());
+  assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
 });
