@@ -100,3 +100,34 @@ test('mobile dark layout and menu controls are usable without horizontal overflo
 
 test('central catalog supplies questions, activities and trails while preserving local study progress',async()=>{const s=await open({remote:'good'});try{await navigate(s.page,'exercicios');assert.match(await text(s.page,'#central-content-status'),/versão 99/);assert.equal(await s.page.evaluate(()=>TagLabLearning.questions.length),97);assert(await s.page.getByText('Trilha do time na central',{exact:false}).isVisible());await s.page.getByText('Trilha do time na central',{exact:false}).click();await s.page.getByRole('button',{name:'Estudar questões desta trilha',exact:true}).click();assert.match(await text(s.page,'#learning-questions'),/nova central/);assert.deepEqual(s.errors,[]);}finally{await s.context.close()}});
 test('central failure keeps the bundled bank and all laboratories usable',async()=>{const s=await open({remote:'failure'});try{await navigate(s.page,'exercicios');assert.match(await text(s.page,'#central-content-status'),/preservado/);assert.equal(await s.page.evaluate(()=>TagLabLearning.questions.length),96);await navigate(s.page,'pratica');assert(await s.page.locator('#pratica').isVisible());assert.deepEqual(s.errors,[]);}finally{await s.context.close()}});
+
+test('header uses icon toggles, links the active tag to settings and keeps tutoring last',async()=>{
+ for(const viewport of [{width:1440,height:900},{width:320,height:640}]){
+  const s=await open({mode:'gtm',viewport});
+  try{
+   const header=s.page.locator('.workspace-header');
+   const nav=header.locator('#toggle-navigation');
+   assert.equal(await nav.innerText(),'');
+   assert.match(await nav.getAttribute('aria-label'),/páginas/);
+   if(await nav.getAttribute('aria-expanded')==='false')await nav.click();
+   const tutoring=s.page.locator('.sidebar nav button').last();
+   assert.equal(await tutoring.innerText(),'Minha Tutoria');
+   assert.equal(await s.page.locator('.sidebar .brand').innerText(),'DP6 TagLab');
+   await s.page.locator('.sidebar .dp6-mark img').evaluate(img=>img.decode());
+   await tutoring.click();
+   assert(await s.page.locator('#tutoria').isVisible());
+   assert.equal(await header.locator('#account-open').count(),0);
+   const theme=header.locator('#toggle-theme');
+   const before=await theme.getAttribute('aria-pressed');
+   await theme.click();
+   assert.notEqual(await theme.getAttribute('aria-pressed'),before);
+   assert(await theme.locator(before==='true'?'.icon-moon':'.icon-sun').isVisible());
+   const monitor=header.locator('#toggle-monitor'),monitorOpen=await monitor.getAttribute('aria-expanded');
+   await monitor.click();assert.notEqual(await monitor.getAttribute('aria-expanded'),monitorOpen);
+   const tag=header.locator('#connection');assert.equal(await tag.innerText(),'GTM-KW59VB3X');
+   await tag.click();assert(await s.page.locator('#config').isVisible());
+   assert(await header.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close()}
+ }
+});

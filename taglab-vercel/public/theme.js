@@ -11,7 +11,7 @@
     const toggle=document.getElementById('toggle-theme');
     if(toggle){toggle.setAttribute('aria-pressed',String(dark));toggle.title=dark?'Desativar modo escuro':'Ativar modo escuro'}
     const color=document.getElementById('theme-color');
-    if(color)color.content=dark?'#0b1220':'#f4f6fa';
+    if(color)color.content=dark?'#151514':'#f7f6f3';
   }
   apply();
   function bind(){
