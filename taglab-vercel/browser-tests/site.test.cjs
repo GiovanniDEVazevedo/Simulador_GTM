@@ -25,7 +25,14 @@ async function open({mode='layer',blocked='',viewport={width:1440,height:1000},c
   if(blocked==='get')Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError')}});
   if(blocked==='set')Storage.prototype.setItem=function(){throw new DOMException('quota','QuotaExceededError')};
  },{mode,blocked,corrupt});
- await page.goto(origin,{waitUntil:'load'});await page.waitForFunction(()=>window.TagLab&&window.TagLabMissions&&window.TagLabRunner);
+ try{
+  await page.goto(origin,{waitUntil:'load'});
+  if(errors.length)throw Error('Erros JavaScript na abertura: '+errors.join(' | '));
+  await page.waitForFunction(()=>window.TagLab&&window.TagLabMissions&&window.TagLabRunner,null,{timeout:10000});
+ }catch(cause){
+  await context.close();
+  throw Error('O TagLab não iniciou no navegador. '+(errors.length?errors.join(' | '):cause.message),{cause});
+ }
  return {page,context,errors,external};
 }
 const navigate=(page,tab)=>page.evaluate(tab=>window.TagLab.navigate(tab),tab);
