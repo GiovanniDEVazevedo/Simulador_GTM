@@ -94,7 +94,13 @@ test('API virtual clock, gateway diagnosis and tutor export retain simulation an
  const s=await open();try{
   await navigate(s.page,'cenarios');await s.page.selectOption('#api-scenario','transient');await s.page.locator('#api-start').click();await s.page.locator('#api-step').click();assert.match(await text(s.page,'#api-feedback'),/transitória/);await s.page.locator('#api-wait').click();await s.page.locator('#api-step').click();assert.match(await text(s.page,'#api-feedback'),/Ingestão simulada aceita/);
   await s.page.selectOption('#gateway-answer','routing');await s.page.locator('#gateway-diagnose').click();assert.match(await text(s.page,'#gateway-feedback'),/coerente/);
-  await navigate(s.page,'tutoria');await s.page.locator('#tutor-context').fill('Ambiente local, modo somente dataLayer, consentimento negado.');await s.page.locator('#tutor-preview').click();const preview=JSON.parse(await text(s.page,'#tutor-report'));assert.equal(preview.protectedApproval,false);assert.equal(preview.rubric.length,4);
+  await navigate(s.page,'tutoria');
+  assert.equal(await s.page.locator('#tutoring-account').isVisible(),true);
+  const pilot=s.page.locator('#tutor-onboarding-pilot');assert.equal(await pilot.count(),1);assert.equal(await pilot.isVisible(),false);
+  assert.equal(await s.page.getByRole('heading',{name:'Preparar a revisão com o tutor'}).count(),0);
+  // Re-enable only in this test so the paused pilot's export remains covered.
+  await pilot.evaluate(element=>{element.hidden=false});
+  await s.page.locator('#tutor-context').fill('Ambiente local, modo somente dataLayer, consentimento negado.');await s.page.locator('#tutor-preview').click();const preview=JSON.parse(await text(s.page,'#tutor-report'));assert.equal(preview.protectedApproval,false);assert.equal(preview.rubric.length,4);
   const downloadPromise=s.page.waitForEvent('download');await s.page.locator('#tutor-export').click();const download=await downloadPromise;const downloaded=JSON.parse(await fs.readFile(await download.path(),'utf8'));assert.equal(downloaded.protectedApproval,false);assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
 });
