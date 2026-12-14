@@ -1,5 +1,52 @@
 /* New practice modules reuse the site's light and dark surfaces. */
 .lab-block{margin-top:22px}.lab-status{white-space:pre-line}.tab .upd-code{max-height:540px;overflow:auto;overflow-wrap:anywhere}.tab fieldset{min-width:0}.tab legend{font-weight:600;line-height:1.6;margin-bottom:16px}.tab details{margin-top:18px}.tab summary{cursor:pointer;line-height:1.5}.tab ol,.tab ul{line-height:1.65}.tab li{margin-bottom:8px}#mission-status{margin-top:16px}#csv-mapping label{min-width:0}#csv-status{margin-top:18px}#contract-results p{margin-top:12px}#tutor-report:empty,#code-results:empty{display:none}#mission-evidence-list{padding-left:22px;overflow-wrap:anywhere}
-.sidebar{z-index:30;gap:12px;padding-top:22px;padding-bottom:16px}.side-label{margin:18px 10px 0}.sidebar nav{overflow-y:auto;min-height:0;flex:1;align-content:start;gap:4px}.sidebar nav button{padding:10px 9px}.side-bottom{flex:none;margin-top:0}.navigation-hidden .sidebar{display:none}.navigation-hidden .shell{margin-left:0}
-@media(max-width:850px){body:not(.navigation-hidden) .sidebar{display:flex;top:0;bottom:0;box-shadow:12px 0 40px #0003}.shell{margin-left:0}header{position:relative;z-index:31}.header-right{justify-content:flex-start}#toggle-navigation{order:-1}.tab .form-grid{grid-template-columns:1fr}.lab-block{margin-top:16px}}
+.sidebar{z-index:30;gap:12px;padding-top:22px;padding-bottom:16px}.side-label{margin:18px 10px 0}.sidebar nav{overflow-y:auto;min-height:0;flex:1;align-content:start;gap:4px}.sidebar nav button{padding:10px 9px}.side-bottom{flex:none;margin-top:0}.navigation-hidden .shell{margin-left:0}
+@media(max-width:850px){.shell{margin-left:0}header{position:relative;z-index:31}.header-right{justify-content:flex-start}.tab .form-grid{grid-template-columns:1fr}.lab-block{margin-top:16px}}
 @media(max-width:550px){.tab .card{padding:18px}.tab .actions button{flex:1 1 100%}main{padding-left:16px;padding-right:16px}.tab pre{font-size:12px}.header-right .pill{white-space:normal}.learning-tabs{gap:8px}}
+
+/* One navigation button travels between the toolbar and the sidebar. */
+.sidebar-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; flex:none; }
+.sidebar-heading .brand { flex:1; min-width:0; line-height:1.2; }
+.navigation-slot { display:inline-flex; flex:none; }
+.navigation-slot:empty { display:none; }
+#toggle-navigation {
+  display:inline-grid; place-items:center; flex:none; width:44px; height:44px;
+  padding:0; background:#2f2e2a; color:#f5f1e9; border:1px solid #5a5448;
+}
+#toggle-navigation .navigation-cross, #toggle-navigation[aria-expanded=true] .navigation-bars { display:none; }
+#toggle-navigation[aria-expanded=true] .navigation-cross { display:inline; }
+#site-navigation { transform:translateX(0); visibility:visible; }
+body.navigation-ready #site-navigation { transition:transform 220ms ease, visibility 0s linear; }
+body.navigation-hidden #site-navigation { transform:translateX(-100%); visibility:hidden; pointer-events:none; }
+body.navigation-ready.navigation-hidden #site-navigation { transition-delay:0s, 220ms; }
+body.navigation-ready .shell { transition:margin-left 220ms ease; }
+.navigation-scrim { display:none; }
+main > .tab:not([hidden]) { animation:taglab-tab-in 170ms ease-out; }
+@keyframes taglab-tab-in {
+  from { opacity:.75; transform:translateY(3px); }
+  to { opacity:1; transform:translateY(0); }
+}
+@media (max-width:1000px) {
+  body:not(.navigation-ready) #site-navigation { visibility:hidden; }
+  #site-navigation {
+    position:fixed; z-index:33; inset:0 auto 0 0; width:min(280px,calc(100% - 32px));
+    height:auto; padding:16px; box-shadow:8px 0 36px #0005;
+  }
+  body.navigation-hidden #site-navigation { box-shadow:none; }
+  #site-navigation nav { display:grid; grid-template-columns:minmax(0,1fr); margin:0; overflow-y:auto; }
+  #site-navigation nav button { min-height:44px; white-space:normal; }
+  #site-navigation nav #account-open { padding-top:12px; border-top:1px solid #484238; border-left:0; margin:6px 0 0; }
+  body.navigation-overlay { overflow:hidden; }
+  .navigation-scrim {
+    display:block; position:fixed; z-index:32; inset:0; width:100%; height:100%;
+    padding:0; border:0; border-radius:0; background:#1515149c;
+    opacity:0; visibility:hidden; pointer-events:none;
+  }
+  body.navigation-ready .navigation-scrim { transition:opacity 200ms ease, visibility 0s linear 200ms; }
+  body.navigation-overlay .navigation-scrim { opacity:1; visibility:visible; pointer-events:auto; transition-delay:0s; }
+  body.navigation-ready .shell { transition:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  body.navigation-ready #site-navigation, body.navigation-ready .navigation-scrim, body.navigation-ready .shell { transition:none !important; }
+  main > .tab:not([hidden]) { animation:none; }
+}

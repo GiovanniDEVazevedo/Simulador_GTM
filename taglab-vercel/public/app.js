@@ -19,7 +19,7 @@ function renderLogs(){const f=$('#event-filter').value.toLowerCase();$('#count')
 function download(name,data,type='application/json'){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 $('#event-filter').oninput=renderLogs;$('#export-events').onclick=()=>download('taglab-events.json',JSON.stringify(logs,null,2));$('#clear-events').onclick=()=>{logs=[];selected=null;renderLogs()};$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#payload').textContent);toast('Payload copiado')}catch{toast('Selecione o JSON para copiar manualmente')}};
 const names={missoes:'Missões de aprendizagem',pratica:'Prática e diagnóstico',cenarios:'Cenários reais',tutoria:'Revisão com tutor',desafios:'Desafios de código',exercicios:'Exercícios & questionário',upd:'UPD & EC',offline:'OCI · ECL · Data Manager',loja:'Loja & checkout',interacoes:'Interações',consentimento:'Consentimento',config:'Configuração',guia:'Plano de mensuração'};
-let active='loja';function navigate(tab,push=true){if(!names[tab])tab='loja';const previous=location.href;active=tab;$$('.tab').forEach(x=>x.hidden=x.id!==tab);$$('nav button').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));$('#page-name').textContent=names[tab];document.title=names[tab]+' · DP6 TagLab';window.dispatchEvent(new CustomEvent('taglab:navigate',{detail:tab}));if(push)history.pushState({tab},'',location.pathname+location.search+'#'+tab);event('page_view',{page_title:document.title,page_location:location.href,page_referrer:previous,page_type:tab});if(tab==='loja'){event('view_item_list',{ecommerce:{item_list_id:'catalog_test',item_list_name:'Catálogo de teste',items:products.map((p,index)=>({...p,index}))}});event('view_promotion',{ecommerce:{promotion_id:'setup_01',promotion_name:'Setup completo',creative_name:'Banner laboratório',creative_slot:'home_bottom',items:[products[0]]}})}}
+let active='loja';function navigate(tab,push=true){if(!names[tab])tab='loja';const previous=location.href;active=tab;$$('.tab').forEach(x=>x.hidden=x.id!==tab);$('#site-navigation nav button').forEach(x=>{const current=x.dataset.tab===tab;x.classList.toggle('active',current);if(current)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});$('#page-name').textContent=names[tab];document.title=names[tab]+' · DP6 TagLab';window.dispatchEvent(new CustomEvent('taglab:navigate',{detail:tab}));if(push)history.pushState({tab},'',location.pathname+location.search+'#'+tab);event('page_view',{page_title:document.title,page_location:location.href,page_referrer:previous,page_type:tab});if(tab==='loja'){event('view_item_list',{ecommerce:{item_list_id:'catalog_test',item_list_name:'Catálogo de teste',items:products.map((p,index)=>({...p,index}))}});event('view_promotion',{ecommerce:{promotion_id:'setup_01',promotion_name:'Setup completo',creative_name:'Banner laboratório',creative_slot:'home_bottom',items:[products[0]]}})}}
 $$('[data-tab]:not(#account-open)').forEach(b=>b.onclick=()=>navigate(b.dataset.tab));window.addEventListener('popstate',()=>navigate(location.hash.slice(1),false));
 const products=[{item_id:'SKU-001',item_name:'Teclado Studio',item_brand:'TagLab',item_category:'Periféricos',item_variant:'Grafite',price:249.9,quantity:1},{item_id:'SKU-002',item_name:'Mouse Precision',item_brand:'TagLab',item_category:'Periféricos',item_variant:'Branco',price:129.9,quantity:1},{item_id:'SKU-003',item_name:'Headset Focus',item_brand:'TagLab',item_category:'Áudio',item_variant:'Preto',price:349.9,quantity:1}];
 const money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});const value=items=>Math.round(items.reduce((n,p)=>n+p.price*p.quantity,0)*100)/100;
@@ -62,7 +62,63 @@ function renderConsentBridge(){const node=$('#consent-bridge-status');if(!node)r
 window.addEventListener('taglab:consent-bridge',renderConsentBridge);renderConsentBridge();
 
 const navigationToggle=$('#toggle-navigation');
-let navigationHidden=TagLabStorage.getItem('taglab_navigation_hidden');
-if(navigationHidden===null)navigationHidden=window.matchMedia('(max-width:850px)').matches;else navigationHidden=navigationHidden==='true';
-function renderNavigation(){document.body.classList.toggle('navigation-hidden',navigationHidden);navigationToggle.setAttribute('aria-expanded',String(!navigationHidden));const label=navigationHidden?'Mostrar páginas':'Ocultar páginas';navigationToggle.setAttribute('aria-label',label);navigationToggle.title=label}
-navigationToggle.onclick=()=>{navigationHidden=!navigationHidden;TagLabStorage.setItem('taglab_navigation_hidden',String(navigationHidden));renderNavigation()};renderNavigation();
+const navigationSidebar=$('#site-navigation');
+const navigationMonitor=$('#data-layer-panel');
+const navigationShell=$('.shell');
+const navigationOpenSlot=$('#navigation-open-slot');
+const navigationCloseSlot=$('#navigation-close-slot');
+const navigationScrim=$('#navigation-scrim');
+const narrowNav=window.matchMedia('(max-width:1000px)');
+const reducedNavMotion=window.matchMedia('(prefers-reduced-motion:reduce)');
+const desktopNavigationPreference=()=>TagLabStorage.getItem('taglab_navigation_hidden')==='true';
+let navigationHidden=narrowNav.matches || desktopNavigationPreference();
+let navigationMotion;
+
+function renderNavigation({focus=false,animate=false}={}){
+  const open=!navigationHidden;
+  const overlay=narrowNav.matches&&open;
+  const target=open?navigationCloseSlot:navigationOpenSlot;
+  document.body.classList.toggle('navigation-hidden',!open);
+  document.body.classList.toggle('navigation-overlay',overlay);
+  navigationSidebar.inert=!open;
+  navigationSidebar.setAttribute('aria-hidden',String(!open));
+  navigationShell.inert=overlay;
+  if(navigationMonitor)navigationMonitor.inert=overlay;
+  if(navigationToggle.parentElement!==target)target.append(navigationToggle);
+  const label=open?'Fechar menu de páginas':'Abrir menu de páginas';
+  navigationToggle.setAttribute('aria-expanded',String(open));
+  navigationToggle.setAttribute('aria-label',label);
+  navigationToggle.title=label;
+  if(focus)navigationToggle.focus({preventScroll:true});
+  navigationMotion?.cancel();
+  if(animate&&!reducedNavMotion.matches&&typeof navigationToggle.animate==='function'){
+    navigationMotion=navigationToggle.animate(
+      [{opacity:.4,transform:'scale(.92)'},{opacity:1,transform:'scale(1)'}],
+      {duration:160,easing:'ease-out'}
+    );
+  }
+}
+function changeNavigation(hidden,{remember=false,focus=true}={}){
+  if(navigationHidden===hidden)return;
+  navigationHidden=hidden;
+  if(remember&&!narrowNav.matches)TagLabStorage.setItem('taglab_navigation_hidden',String(hidden));
+  renderNavigation({focus,animate:true});
+}
+navigationToggle.addEventListener('click',()=>changeNavigation(!navigationHidden,{remember:true}));
+navigationScrim.addEventListener('click',()=>changeNavigation(true));
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!navigationHidden&&(narrowNav.matches||navigationSidebar.contains(document.activeElement))){
+    event.preventDefault();
+    changeNavigation(true,{remember:!narrowNav.matches});
+  }
+});
+window.addEventListener('taglab:navigate',()=>{
+  if(narrowNav.matches&&!navigationHidden)changeNavigation(true);
+});
+narrowNav.addEventListener('change',()=>{
+  const focus=navigationSidebar.contains(document.activeElement)||document.activeElement===navigationToggle;
+  navigationHidden=narrowNav.matches||desktopNavigationPreference();
+  renderNavigation({focus});
+});
+renderNavigation();
+requestAnimationFrame(()=>document.body.classList.add('navigation-ready'));
