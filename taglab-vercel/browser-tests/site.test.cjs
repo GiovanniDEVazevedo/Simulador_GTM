@@ -2,7 +2,7 @@ const {test,before,after}=require('node:test'),assert=require('node:assert/stric
 const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs/promises'),path=require('node:path');
 const publicPath=path.join(__dirname,'../public');let server,browser,origin,canaryRequests=0;
 before(async()=>{
- server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://localhost').pathname;if(pathname.startsWith('/canary')){canaryRequests++;res.writeHead(200,{'Content-Type':'application/javascript'});res.end('export default 1');return}const file=path.resolve(publicPath,'.'+decodeURIComponent(pathname==='/'?'/index.html':pathname));if(!file.startsWith(publicPath+path.sep))throw Error('path');const body=await fs.readFile(file),ext=path.extname(file),type={'.html':'text/html','.js':'application/javascript','.css':'text/css','.txt':'text/plain','.md':'text/plain'}[ext]||'application/octet-stream';res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(body)}catch{res.writeHead(404);res.end('not found')}});
+ server=http.createServer(async(req,res)=>{try{const pathname=new URL(req.url,'http://localhost').pathname;if(pathname.startsWith('/canary')){canaryRequests++;res.writeHead(200,{'Content-Type':'application/javascript'});res.end('export default 1');return}const file=path.resolve(publicPath,'.'+decodeURIComponent(pathname==='/'?'/index.html':pathname));if(!file.startsWith(publicPath+path.sep))throw Error('path');const body=await fs.readFile(file),ext=path.extname(file),type={'.html':'text/html','.js':'application/javascript','.css':'text/css','.txt':'text/plain','.md':'text/plain','.svg':'image/svg+xml'}[ext]||'application/octet-stream';res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(body)}catch{res.writeHead(404);res.end('not found')}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({headless:true,executablePath:process.env.TAGLAB_CHROMIUM_EXECUTABLE||undefined,args:process.env.TAGLAB_CHROMIUM_EXECUTABLE?['--no-zygote']:[]});
  console.log('Browser validation:',browser.version());
@@ -113,9 +113,7 @@ test('header uses icon toggles, links the active tag to settings and keeps tutor
    const tutoring=s.page.locator('.sidebar nav button').last();
    assert.equal(await tutoring.innerText(),'Minha Tutoria');
    assert.equal(await s.page.locator('.sidebar .brand').innerText(),'DP6 TagLab');
-   const mark=s.page.locator('.sidebar svg.dp6-mark');
-   assert.equal(await mark.getAttribute('viewBox'),'75 315 978 460');
-   await mark.locator('image').evaluate(node=>{const img=new Image();img.src=node.getAttribute('href');return img.decode()});
+   assert.equal(await s.page.locator('.sidebar .brand img, .sidebar .brand svg').count(),0);
    await tutoring.click();
    assert(await s.page.locator('#tutoria').isVisible());
    assert.equal(await header.locator('#account-open').count(),0);
@@ -161,8 +159,6 @@ test('DP6 palette reaches study controls, plan and tutoring in both themes',asyn
    await s.page.getByRole('link',{name:'Entrar com DP6'}).waitFor();
    assert.equal(await css('.tutoring-link','backgroundColor'),'rgb(255, 174, 0)');
   }
-  assert.equal(await css('.dp6-mark','backgroundColor'),'rgba(0, 0, 0, 0)');
-  assert.equal(await s.page.locator('.dp6-mark image').getAttribute('filter'),'url(#dp6-wordmark-contrast)');
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
 });
