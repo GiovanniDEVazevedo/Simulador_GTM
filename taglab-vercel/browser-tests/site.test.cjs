@@ -131,3 +131,36 @@ test('header uses icon toggles, links the active tag to settings and keeps tutor
   }finally{await s.context.close()}
  }
 });
+
+test('DP6 palette reaches study controls, plan and tutoring in both themes',async()=>{
+ const s=await open({mode:'gtm'});
+ try{
+  await s.page.route('**/api/learning/me',route=>route.fulfill({status:401,json:{error:'Entre com sua conta DP6.'}}));
+  const css=(sel,property)=>s.page.locator(sel).evaluate((el,p)=>getComputedStyle(el)[p],property);
+  const theme=s.page.locator('#toggle-theme');
+  const root=s.page.locator('html');
+  if(await root.getAttribute('data-theme')==='dark')await theme.click();
+  for(const dark of [false,true]){
+   if(dark)await theme.click();
+   assert.equal(await root.getAttribute('data-theme'),dark?'dark':'light');
+   assert.equal(await css('#connection','backgroundColor'),'rgb(255, 174, 0)');
+   await navigate(s.page,'upd');
+   const field=dark?'rgb(33, 31, 26)':'rgb(255, 253, 248)';
+   assert.equal(await css('#upd-preset','backgroundColor'),field);
+   assert.equal(await css('#upd-email','backgroundColor'),field);
+   await navigate(s.page,'exercicios');
+   await s.page.locator('#learning-view-session').click();
+   assert.equal(await css('#learning-size','backgroundColor'),field);
+   assert.equal(await css('#learning-view-session','backgroundColor'),'rgb(255, 174, 0)');
+   await navigate(s.page,'guia');
+   const accent=dark?'rgb(255, 210, 117)':'rgb(120, 70, 0)';
+   assert.equal(await css('#guia tbody tr:first-child td:nth-child(2)','color'),accent);
+   await navigate(s.page,'tutoria');
+   await s.page.getByRole('link',{name:'Entrar com DP6'}).waitFor();
+   assert.equal(await css('.tutoring-link','backgroundColor'),'rgb(255, 174, 0)');
+  }
+  assert.equal(await css('.dp6-mark','backgroundColor'),'rgba(0, 0, 0, 0)');
+  assert.match(await css('.dp6-mark img','filter'),/dp6-on-dark/);
+  assert.deepEqual(s.errors,[]);
+ }finally{await s.context.close()}
+});
