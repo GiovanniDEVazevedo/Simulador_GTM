@@ -216,6 +216,7 @@ test('signed-in tutoring shows profile, progress and feedback without overflow a
   await navigate(s.page,'tutoria');
   await s.page.getByText('Pessoa de teste',{exact:true}).waitFor();
   assert(await s.page.getByText('Tutor de teste',{exact:true}).isVisible());
+  await s.page.locator('.tutoring-stats dt').first().waitFor();
   assert.equal(await s.page.locator('.tutoring-stats dt').count(),4);
   assert(await s.page.getByText('Revisar o acionador de teste.',{exact:true}).isVisible());
   assert(await s.page.getByRole('button',{name:'Compartilhar meu resumo com o tutor'}).isVisible());
