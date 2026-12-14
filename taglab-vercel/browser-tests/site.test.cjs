@@ -8,7 +8,7 @@ before(async()=>{
  console.log('Browser validation:',browser.version());
 });
 after(async()=>{if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve))});
-async function open({mode='layer',blocked='',viewport={width:1440,height:1000},corrupt=false,remote=''}={}){
+async function open({mode='layer',blocked='',viewport={width:1440,height:1000},corrupt=false,remote='',tutoring=null}={}){
  const context=await browser.newContext({viewport}),page=await context.newPage(),errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));
  await context.route('**/*',route=>{const url=route.request().url();
@@ -18,6 +18,7 @@ async function open({mode='layer',blocked='',viewport={width:1440,height:1000},c
    const bank=structuredClone(require('../public/question-bank.js'));bank.schemaVersion=1;bank.version=99;bank.questions.push({...bank.questions[0],id:'central-new-question',question:'Esta questão foi publicada pelo time na nova central?'});bank.activities=require('../public/learning-core.js').tasks.map(t=>({...t,questionIds:[]}));bank.trails=[{id:'central-new-trail',title:'Trilha do time na central',description:'Uma trilha nova publicada para praticar.',objective:'Estudar a pergunta publicada pelo time.',steps:['Resolver a questão da trilha.'],questionIds:['central-new-question'],activityIds:[bank.activities[0].id],prerequisites:[],estimatedMinutes:20}];bank.suggestions=[];
    return route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':origin},body:JSON.stringify(bank)});
   }
+  if(tutoring&&url===origin+'/api/learning/me')return route.fulfill({json:tutoring});
   if(url.startsWith(origin))return route.continue();external.push(url);return route.fulfill({status:200,contentType:'application/javascript',body:''})});
  await context.addInitScript(({mode,blocked,corrupt})=>{
   localStorage.setItem('taglab_config',corrupt?'{':JSON.stringify({mode,gtm:'GTM-KW59VB3X',ga:'G-K3P3QWNJ38',gateway:'',debug:true}));
@@ -189,11 +190,29 @@ test('navigation button moves, restores focus and respects reduced motion',async
    await toggle.click();
    assert.equal(await parent(),'navigation-close-slot');
    await sidebar.getByRole('button',{name:/Missões de aprendizagem/}).click();
-   assert.equal(await sidebar.getByRole('button',{name:/Missões de aprendizagem/,includeHidden:true}).getAttribute('aria-current'),'page');
+   assert.equal(await sidebar.locator('button[data-tab="missoes"]').getAttribute('aria-current'),'page');
    assert.equal(await parent(),mobile?'navigation-open-slot':'navigation-close-slot');
    assert(await s.page.locator('#missoes').isVisible());
    assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
    assert.deepEqual(s.errors,[]);
   }finally{await s.context.close()}
  }
+});
+
+test('signed-in tutoring shows profile, progress and feedback without overflow at 320px',async()=>{
+ const s=await open({viewport:{width:320,height:640},tutoring:{
+  user:{name:'Pessoa de teste',email:'pessoa.com.email.longo@dp6.com.br',isTutor:false},
+  tutor:{name:'Tutor de teste',email:'tutor@dp6.com.br'},mentees:[],progress:null,
+  feedback:[{created_at:'2026-12-10T12:00:00Z',tutor_email:'tutor@dp6.com.br',message:'Revisar o acionador de teste.'}]
+ }});
+ try{
+  await navigate(s.page,'tutoria');
+  await s.page.getByText('Pessoa de teste',{exact:true}).waitFor();
+  assert(await s.page.getByText('Tutor de teste',{exact:true}).isVisible());
+  assert.equal(await s.page.locator('.tutoring-stats dt').count(),4);
+  assert(await s.page.getByText('Revisar o acionador de teste.',{exact:true}).isVisible());
+  assert(await s.page.getByRole('button',{name:'Compartilhar meu resumo com o tutor'}).isVisible());
+  assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  assert.deepEqual(s.errors,[]);
+ }finally{await s.context.close()}
 });

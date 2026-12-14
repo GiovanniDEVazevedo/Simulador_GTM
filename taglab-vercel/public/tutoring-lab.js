@@ -8,7 +8,7 @@
  const date=value=>new Date(value).toLocaleString('pt-BR');
  function button(text,action,secondary=false){const n=el('button',text,secondary?'secondary':'');n.type='button';n.disabled=busy;n.addEventListener('click',action);return n}
  function link(text,url){const a=el('a',text,'tutoring-link');a.href=url;return a}
- function message(text,error=false){statusText=text;statusError=error;const n=document.querySelector('#tutoring-status');if(n){n.textContent=text;n.setAttribute('role',error?'alert':'status')}}
+ function message(text,error=false){statusText=text;statusError=error;const n=document.querySelector('#tutoring-status');if(n){n.textContent=text;n.setAttribute('role',error?'alert':'status');n.className='tutoring-status'+(error?' is-error':'')}}
  async function api(path,input){const r=await fetch('/api/learning/'+path,{method:input?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},...(input?{body:JSON.stringify(input)}:{}),signal:AbortSignal.timeout(15000)});let body;try{body=await r.json()}catch{throw Error('Esta hospedagem ainda não está configurada para o login. O laboratório continua disponível.')}if(!r.ok)throw Object.assign(Error(body.error||'Não foi possível abrir a tutoria.'),{status:r.status});return body}
  function summary(){
   const c=window.TagLabLearning,s=window.TagLabStorage;if(!c||!s)return null;
@@ -21,19 +21,57 @@
  function render(){
   root.replaceChildren();
   const top=el('div',undefined,'section-top'),heading=el('div');heading.append(el('span','CONTA E ACOMPANHAMENTO','eyebrow'),el('h3',data?'Minha tutoria':'Conecte sua conta DP6'));top.append(heading);root.append(top);
-  const status=el('p',statusText,'notice');status.id='tutoring-status';status.setAttribute('role',statusError?'alert':'status');root.append(status);
+  const status=el('p',statusText,'tutoring-status'+(statusError?' is-error':''));status.id='tutoring-status';status.setAttribute('role',statusError?'alert':'status');root.append(status);
   if(!data){root.append(el('p','Continue praticando sem conta ou entre para acompanhar seu vínculo com um tutor. A sessão não altera os dados dos seus testes de mensuração.'),link('Entrar com DP6','/api/learning/login'));return}
-  root.append(el('p',data.user.name+' · '+data.user.email),button('Sair da conta',async()=>{try{await api('logout',{});data=null;render();message('Você saiu do TagLab. O login corporativo do Cloudflare pode continuar ativo.')}catch(e){data=null;render();message(e.message,true)}},true));
-  const own=el('div',undefined,'tutoring-card');own.append(el('h4','Meu tutor'),el('p',data.tutor?data.tutor.name+' · '+data.tutor.email:'Você ainda não tem um tutor atribuído. Peça ao administrador para definir seu responsável.'));
-  own.append(el('h4','Meu resumo compartilhado'),el('p',progressText(data.progress?.summary)));
-  if(data.progress)own.append(el('p','Último envio: '+date(data.progress.sharedAt),'muted'));
-  const local=summary();own.append(el('p','Resumo deste navegador: '+progressText(local)),el('p','Compartilhe apenas o progresso que você realizou neste navegador. Enviamos somente contagens do questionário e das atividades; os payloads dos laboratórios ficam no navegador.','muted'));
-  if(local)own.append(button('Compartilhar meu resumo com o tutor',()=>mutate('progress',local,'Resumo compartilhado. O tutor já pode consultá-lo.')));
-  own.append(el('p','Autoavaliação de estudo. Os resultados são editáveis no navegador e não comprovam domínio ou recebimento de eventos nas ferramentas Google.','muted'));
-  own.append(el('h4','Orientações recebidas'));
-  if(!data.feedback.length)own.append(el('p','Seu tutor ainda não registrou uma orientação.'));
-  for(const f of data.feedback){const card=el('article',undefined,'tutoring-feedback');card.append(el('small',date(f.created_at)+' · '+f.tutor_email),el('p',f.message));own.append(card)}
-  root.append(own);
+  const profile=el('div',undefined,'tutoring-profile');
+  const identity=el('div',undefined,'tutoring-identity');
+  const profileDetails=el('div');
+  const displayName=data.user.name||data.user.email;
+  const initials=displayName.trim().split(/\s+/).slice(0,2).map(word=>word.charAt(0)).join('').toUpperCase();
+  const avatar=el('span',initials,'tutoring-avatar');avatar.setAttribute('aria-hidden','true');
+  profileDetails.append(el('strong',displayName),el('small',data.user.email));
+  identity.append(avatar,profileDetails);
+  profile.append(identity,el('span',data.user.isTutor?'Tutor DP6':'Aluno DP6','tutoring-badge'));
+  profile.append(button('Sair da conta',async()=>{try{await api('logout',{});data=null;render();message('Você saiu do TagLab. O login corporativo do Cloudflare pode continuar ativo.')}catch(e){data=null;render();message(e.message,true)}},true));
+  root.append(profile);
+
+  const overview=el('div',undefined,'tutoring-overview');
+  const tutor=el('section',undefined,'tutoring-card tutoring-summary-card');
+  tutor.append(el('h4','Meu tutor'));
+  if(data.tutor)tutor.append(el('strong',data.tutor.name),el('p',data.tutor.email,'muted'));
+  else tutor.append(el('p','Você ainda não tem um tutor atribuído. Peça ao administrador para definir seu responsável.','tutoring-empty'));
+  overview.append(tutor);
+
+  const shared=el('section',undefined,'tutoring-card tutoring-summary-card');
+  shared.append(el('h4','Meu resumo compartilhado'),el('p',progressText(data.progress?.summary),data.progress?'':'tutoring-empty'));
+  if(data.progress)shared.append(el('p','Último envio: '+date(data.progress.sharedAt),'muted'));
+  overview.append(shared);
+  root.append(overview);
+
+  const local=summary();
+  const progress=el('section',undefined,'tutoring-card tutoring-study');
+  progress.append(el('h4','Progresso neste navegador'));
+  if(local){
+    const stats=el('dl',undefined,'tutoring-stats');
+    for(const [label,n] of [['Questões praticadas',local.answered],['Tentativas',local.attempts],['Acertos',local.correct],['Atividades concluídas',local.tasksCompleted]]){
+      const cell=el('div',undefined,'tutoring-stat');
+      cell.append(el('dt',label),el('dd',String(n)));stats.append(cell);
+    }
+    progress.append(stats,button('Compartilhar meu resumo com o tutor',()=>mutate('progress',local,'Resumo compartilhado. O tutor já pode consultá-lo.')));
+  }else progress.append(el('p','Não foi possível ler o progresso deste navegador.','tutoring-empty'));
+  progress.append(el('p','Compartilhe apenas o progresso que você realizou neste navegador. Enviamos somente contagens do questionário e das atividades; os payloads dos laboratórios ficam no navegador.','muted'));
+  progress.append(el('p','Autoavaliação de estudo. Os resultados são editáveis no navegador e não comprovam domínio ou recebimento de eventos nas ferramentas Google.','muted'));
+  root.append(progress);
+
+  const feedback=el('section',undefined,'tutoring-card tutoring-guidance');
+  feedback.append(el('h4','Orientações recebidas'));
+  if(!data.feedback.length)feedback.append(el('p','Seu tutor ainda não registrou uma orientação.','tutoring-empty'));
+  for(const f of data.feedback){
+    const card=el('article',undefined,'tutoring-feedback');
+    card.append(el('small',date(f.created_at)+' · '+f.tutor_email),el('p',f.message));
+    feedback.append(card);
+  }
+  root.append(feedback);
   if(data.user.isTutor){const team=el('div',undefined,'tutoring-card');team.append(el('h4','Meus alunos'),el('p','Você acompanha somente os alunos vinculados a você pela administração.'));
    if(!data.mentees.length)team.append(el('p','Nenhum aluno atribuído a você por enquanto.'));
    for(const p of data.mentees){const card=el('article',undefined,'tutoring-feedback');card.append(el('h4',p.name),el('p',p.email),el('p',progressText(p.summary)));if(p.shared_at)card.append(el('small','Autoavaliação enviada em '+date(p.shared_at)));
