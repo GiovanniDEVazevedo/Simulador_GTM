@@ -177,7 +177,6 @@ main .intro h1 span { color: #8b5300; }
 }
 
 /* Wordmark: frame only the DP6 symbol from the supplied artwork. */
-.sidebar .brandmark.dp6-mark { display: block; flex: 0 0 48px; width: 48px; height: 24px; object-fit: contain; background: transparent; border-radius: 0; }
 
 /* Shared public TagLab palette. Tag ID and semantic feedback are exceptions. */
 :root {

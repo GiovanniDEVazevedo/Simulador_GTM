@@ -113,8 +113,7 @@ test('header uses icon toggles, links the active tag to settings and keeps tutor
    const tutoring=s.page.locator('.sidebar nav button').last();
    assert.equal(await tutoring.innerText(),'Minha Tutoria');
    assert.equal(await s.page.locator('.sidebar .brand').innerText(),'DP6 TagLab');
-   const mark=s.page.locator('.sidebar img.dp6-mark');
-   await mark.evaluate(img=>img.decode());
+   assert.equal(await s.page.locator('.sidebar .brand img, .sidebar .brand svg').count(),0);
    await tutoring.click();
    assert(await s.page.locator('#tutoria').isVisible());
    assert.equal(await header.locator('#account-open').count(),0);
@@ -160,17 +159,6 @@ test('DP6 palette reaches study controls, plan and tutoring in both themes',asyn
    await s.page.getByRole('link',{name:'Entrar com DP6'}).waitFor();
    assert.equal(await css('.tutoring-link','backgroundColor'),'rgb(255, 174, 0)');
   }
-  assert.equal(await css('.dp6-mark','backgroundColor'),'rgba(0, 0, 0, 0)');
-  const [background, lettering, amber]=await s.page.locator('img.dp6-mark').evaluate(async img=>{
-   await img.decode();
-   const canvas=document.createElement('canvas');
-   canvas.width=img.naturalWidth; canvas.height=img.naturalHeight;
-   const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
-   return [[0,0],[250,30],[785,35]].map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data));
-  });
-  assert.equal(background[3],0,'The artwork background must have zero alpha.');
-  assert.deepEqual(lettering,[255,255,255,255]);
-  assert.deepEqual(amber,[255,174,0,255]);
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
 });
