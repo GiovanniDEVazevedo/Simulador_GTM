@@ -176,3 +176,7 @@ main .intro h1 span { color: #8b5300; }
   .workspace-header .header-right { margin-left: 0; justify-content: flex-start; }
   .workspace-header #toggle-monitor { padding: 7px 9px; }
 }
+
+/* Wordmark: frame only the DP6 symbol from the supplied artwork. */
+.sidebar .brandmark.dp6-mark { position: relative; display: block; flex: 0 0 38px; width: 38px; height: 27px; overflow: hidden; background: #fff; }
+.sidebar .brandmark.dp6-mark img { position: absolute; top: -5px; left: -1px; display: block; width: 66px; height: 37px; max-width: none; }

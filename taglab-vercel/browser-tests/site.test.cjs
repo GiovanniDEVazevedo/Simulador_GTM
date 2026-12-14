@@ -112,6 +112,8 @@ test('header uses icon toggles, links the active tag to settings and keeps tutor
    if(await nav.getAttribute('aria-expanded')==='false')await nav.click();
    const tutoring=s.page.locator('.sidebar nav button').last();
    assert.equal(await tutoring.innerText(),'Minha Tutoria');
+   assert.equal(await s.page.locator('.sidebar .brand').innerText(),'DP6 TagLab');
+   await s.page.locator('.sidebar .dp6-mark img').evaluate(img=>img.decode());
    await tutoring.click();
    assert(await s.page.locator('#tutoria').isVisible());
    assert.equal(await header.locator('#account-open').count(),0);
