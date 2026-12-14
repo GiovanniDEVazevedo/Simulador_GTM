@@ -113,7 +113,9 @@ test('header uses icon toggles, links the active tag to settings and keeps tutor
    const tutoring=s.page.locator('.sidebar nav button').last();
    assert.equal(await tutoring.innerText(),'Minha Tutoria');
    assert.equal(await s.page.locator('.sidebar .brand').innerText(),'DP6 TagLab');
-   await s.page.locator('.sidebar .dp6-mark img').evaluate(img=>img.decode());
+   const mark=s.page.locator('.sidebar svg.dp6-mark');
+   assert.equal(await mark.getAttribute('viewBox'),'75 315 978 460');
+   await mark.locator('image').evaluate(node=>{const img=new Image();img.src=node.getAttribute('href');return img.decode()});
    await tutoring.click();
    assert(await s.page.locator('#tutoria').isVisible());
    assert.equal(await header.locator('#account-open').count(),0);
@@ -160,7 +162,7 @@ test('DP6 palette reaches study controls, plan and tutoring in both themes',asyn
    assert.equal(await css('.tutoring-link','backgroundColor'),'rgb(255, 174, 0)');
   }
   assert.equal(await css('.dp6-mark','backgroundColor'),'rgba(0, 0, 0, 0)');
-  assert.match(await css('.dp6-mark img','filter'),/dp6-on-dark/);
+  assert.equal(await s.page.locator('.dp6-mark image').getAttribute('filter'),'url(#dp6-wordmark-contrast)');
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
 });
