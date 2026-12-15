@@ -217,3 +217,9 @@ input::placeholder, textarea::placeholder { color: var(--muted-soft); opacity: 1
 
 :root { --faded-amber: #ffe7a2; }
 .quiz-incorrect, .challenge-check.failed, .workspace-header .tag-connection[data-connection-status=error] { border-style: dashed; }
+
+/* Oculta apenas o indicador visual; a rolagem continua ativa. */
+@media (forced-colors: none) {
+  html, body, body * { scrollbar-width: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { display: none; }
+}

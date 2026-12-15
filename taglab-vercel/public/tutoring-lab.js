@@ -28,11 +28,19 @@
       const cell=el('div',undefined,'tutoring-stat');
       cell.append(el('dt',label),el('dd',String(n)));stats.append(cell);
     }
-    progress.append(stats,button('Compartilhar meu resumo com o tutor',()=>mutate('progress',local,'Resumo compartilhado. O tutor já pode consultá-lo.')));
+    progress.append(stats);
+    progress.append(button('Compartilhar meu resumo com o tutor',()=>mutate('progress',local,'Resumo compartilhado. O tutor já pode consultá-lo.')));
   }else progress.append(el('p','O resumo aparece quando o conteúdo de estudo terminar de carregar.','tutoring-empty'));
   progress.append(el('p','Compartilhe apenas o progresso que você realizou neste navegador. Enviamos somente contagens do questionário e das atividades; os payloads dos laboratórios ficam no navegador.','muted'));
   progress.append(el('p','Autoavaliação de estudo. Os resultados são editáveis no navegador e não comprovam domínio ou recebimento de eventos nas ferramentas Google.','muted'));
 
+ }
+ async function refresh(){
+  if(busy)return;
+  busy=true;render();message('Atualizando a tutoria…');
+  try{data=await api('me');message('Tutoria atualizada.')}
+  catch(e){if(e.status===401)data=null;message(e.status===401?'Sua sessão expirou. Entre com sua conta DP6 novamente.':e.message,true)}
+  finally{busy=false;render();document.querySelector('#tutoring-refresh')?.focus()}
  }
  function render(){
   root.replaceChildren();
@@ -49,6 +57,7 @@
   identity.append(avatar,profileDetails);
   profile.append(identity,el('span',data.user.isTutor?'Tutor DP6':'Aluno DP6','tutoring-badge'));
   profile.append(button('Sair da conta',async()=>{try{await api('logout',{});data=null;render();message('Você saiu do TagLab. O login corporativo do Cloudflare pode continuar ativo.')}catch(e){data=null;render();message(e.message,true)}},true));
+  const refreshButton=button('Atualizar tutoria',refresh,true);refreshButton.id='tutoring-refresh';profile.append(refreshButton);
   root.append(profile);
 
   const overview=el('div',undefined,'tutoring-overview');
@@ -62,6 +71,11 @@
   shared.append(el('h4','Meu resumo compartilhado'),el('p',progressText(data.progress?.summary),data.progress?'':'tutoring-empty'));
   if(data.progress)shared.append(el('p','Último envio: '+date(data.progress.sharedAt),'muted'));
   overview.append(shared);
+  if(data.user.isTutor){const team=el('section',undefined,'tutoring-card tutoring-team');team.append(el('h4','Meus alunos'),el('p','Você acompanha somente os alunos vinculados a você pela administração.'));
+   if(!data.mentees.length)team.append(el('p','Nenhum aluno atribuído a você por enquanto.'));
+   for(const p of data.mentees){const card=el('article',undefined,'tutoring-feedback');card.append(el('h5',p.name),el('p',p.email),el('p',progressText(p.summary)));if(p.shared_at)card.append(el('small','Autoavaliação enviada em '+date(p.shared_at)));
+    const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);team.append(card)}root.append(team);
+  }
   root.append(overview);
 
   const progress=el('section',undefined,'tutoring-card tutoring-study');
@@ -78,11 +92,7 @@
     feedback.append(card);
   }
   root.append(feedback);
-  if(data.user.isTutor){const team=el('div',undefined,'tutoring-card');team.append(el('h4','Meus alunos'),el('p','Você acompanha somente os alunos vinculados a você pela administração.'));
-   if(!data.mentees.length)team.append(el('p','Nenhum aluno atribuído a você por enquanto.'));
-   for(const p of data.mentees){const card=el('article',undefined,'tutoring-feedback');card.append(el('h4',p.name),el('p',p.email),el('p',progressText(p.summary)));if(p.shared_at)card.append(el('small','Autoavaliação enviada em '+date(p.shared_at)));
-    const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);team.append(card)}root.append(team);
-  }
+
  }
  document.querySelector('#account-open')?.addEventListener('click',()=>{window.TagLab?.navigate('tutoria');load()});
  window.addEventListener?.('taglab:content-ready',()=>{

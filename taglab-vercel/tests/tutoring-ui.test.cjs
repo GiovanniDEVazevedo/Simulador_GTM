@@ -3,7 +3,7 @@ const core=require('../public/learning-core.js');
 async function setup({loggedIn=true,tutor=false,failFeedback=false,offline=false,delayedContent=false}={}){
  const nodes=new Map(),calls=[],navigation=[],state=core.hydrate(null),question=core.questions[0];state.stats[question.id]={attempts:2,correct:1,lastCorrect:true};state.tasks[core.tasks[0].id]=true;
  const stored=JSON.stringify(state),dashboard={user:{name:'Aluno DP6',email:'self@dp6.com.br',isTutor:tutor},tutor:{name:'Tutor responsável',email:'tutor@dp6.com.br'},mentees:tutor?[{email:'mentee@dp6.com.br',name:'Aluno atribuído',summary:null}]:[],progress:null,feedback:[{tutor_email:'tutor@dp6.com.br',created_at:'2026-11-26T12:00:00Z',message:'<img src=x onerror=alert(1)> é texto, não HTML.'}]};
- class Node{constructor(tag){this.tag=tag;this.children=[];this.listeners={};this.attrs={};this.textContent=''}set id(v){nodes.set('#'+v,this)}append(...children){this.children.push(...children)}replaceChildren(){this.children=[]}setAttribute(k,v){this.attrs[k]=v}addEventListener(k,f){this.listeners[k]=f}}
+ class Node{constructor(tag){this.tag=tag;this.children=[];this.listeners={};this.attrs={};this.textContent=''}set id(v){nodes.set('#'+v,this)}append(...children){this.children.push(...children)}replaceChildren(){this.children=[]}focus(){this.focused=true}setAttribute(k,v){this.attrs[k]=v}addEventListener(k,f){this.listeners[k]=f}}
  const root=new Node('div'),account=new Node('button');nodes.set('#tutoring-account',root);nodes.set('#account-open',account);
  const fetcher=async(url,options)=>{calls.push({url,options});if(offline)throw Error('offline');if(!loggedIn)return Response.json({error:'Entre com DP6.'},{status:401});if(url.endsWith('/feedback')&&failFeedback)return Response.json({error:'Vínculo alterado; você não acompanha esse aluno.'},{status:403});if(url.endsWith('/me'))return Response.json(dashboard);if(url.endsWith('/progress')){dashboard.progress={summary:JSON.parse(options.body),sharedAt:'2026-11-26T12:00:00Z'};return Response.json({sharedAt:dashboard.progress.sharedAt})}if(url.endsWith('/logout')){loggedIn=false;return Response.json({loggedOut:true})}return Response.json({saved:true})};
  const dataLayer=[],events={};
@@ -41,4 +41,14 @@ test('quando a conta chega primeiro, o resumo aparece sem consultar a sessão de
  assert(s.find('button','Compartilhar meu resumo com o tutor'));
  assert.equal(s.find('dl').children.length,4);
  assert.equal(s.calls.length,1);
+});
+
+test('tutor prioriza seus alunos e a atualização consulta o servidor sem navegar',async()=>{
+ const s=await setup({tutor:true});
+ assert(s.text().indexOf('Meus alunos')<s.text().indexOf('Meu tutor'));
+ await s.find('button','Atualizar tutoria').listeners.click();
+ assert.equal(s.calls.filter(call=>call.url.endsWith('/me')).length,2);
+ assert.equal(s.nodes.get('#tutoring-refresh').focused,true);
+ assert.match(s.nodes.get('#tutoring-status').textContent,/Tutoria atualizada/);
+ assert.deepEqual(s.navigation,[]);
 });
