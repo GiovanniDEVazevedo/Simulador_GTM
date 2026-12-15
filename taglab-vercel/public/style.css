@@ -226,3 +226,24 @@ input::placeholder, textarea::placeholder { color: var(--muted-soft); opacity: 1
 
 /* Data Layer keeps a dark surface in both app themes. */
 :root .monitor-toolbar #event-filter::placeholder { color:var(--monitor-muted); opacity:1; }
+
+/* Keep section labels and supporting text readable on both layouts. */
+.intro .eyebrow,
+.session > span:first-child,
+#desafios .eyebrow,
+#exercicios .eyebrow,
+#cenarios .eyebrow,
+#pratica .eyebrow,
+.learning-stats .card > span,
+.monitor-head .eyebrow,
+.payload-head,
+.event-row .num,
+.event-row small {
+  font-size: .75rem;
+  line-height: 1.4;
+}
+#exercicios .quiz-topic,
+.monitor-note {
+  font-size: .8125rem;
+  line-height: 1.5;
+}
