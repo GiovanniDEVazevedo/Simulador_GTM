@@ -153,6 +153,22 @@
     const valid=rows.filter(r=>r&&typeof r.topic==='string'&&/^[a-z][a-z0-9-]{0,39}$/.test(r.topic)&&Number.isInteger(r.total)&&r.total>0&&r.total<=10000&&Number.isInteger(r.correct)&&r.correct>=0&&r.correct<=r.total);
     return valid.length===rows.length&&valid.length<=40&&new Set(valid.map(r=>r.topic)).size===valid.length?valid.map(({topic,correct,total})=>({topic,correct,total})):[];
   }
+  function recentExamDays(history,now=new Date()){
+    const formatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+    const end=formatter.format(now),start=new Date(Date.parse(end+'T00:00:00Z')-14*86400000).toISOString().slice(0,10);
+    const days=new Map();
+    for(const entry of history){
+      if(entry.kind!=='simulado'||typeof entry.at!=='string')continue;
+      const date=new Date(entry.at);if(!Number.isFinite(+date))continue;
+      const day=formatter.format(date);if(day<start||day>end)continue;
+      for(const item of examTopicRows(entry.examTopics)){
+        if(!days.has(day))days.set(day,new Map());
+        const topics=days.get(day),row=topics.get(item.topic)||[item.topic,0,0];
+        row[1]+=item.correct;row[2]+=item.total;topics.set(item.topic,row);
+      }
+    }
+    return [...days].sort(([a],[b])=>a.localeCompare(b)).map(([day,topics])=>({day,topics:[...topics.values()]}));
+  }
   function hydrate(saved,legacy){
     const state={version:2,bankVersion:bank.version,filters:cleanFilters(),tasks:{},bookmarks:[],stats:{},history:[],session:null,legacyBest:null};
     const source=saved?.version===2?saved:legacy?.version===1?legacy:null;
@@ -193,5 +209,5 @@
     state.history.unshift({examTopics,score:result.score,total:result.total,percent:result.percent,at,kind:state.session?.kind||'simulado',bankVersion:bank.version,questionIds:result.results.map(r=>r.id)});state.history=state.history.slice(0,30);
   }
   function progress(state){const topicStats=bank.topics.map(t=>{const pool=questions.filter(q=>q.topic===t.id);let attempts=0,correct=0,seen=0;for(const q of pool){const stat=state.stats[q.id];if(stat){seen++;attempts+=stat.attempts;correct+=stat.correct}}return {...t,seen,total:pool.length,attempts,correct}});return {topics:topicStats,wrongIds:allIds.filter(id=>state.stats[id]?.lastCorrect===false),seen:allIds.filter(id=>state.stats[id]).length,attempts:topicStats.reduce((n,t)=>n+t.attempts,0),correct:topicStats.reduce((n,t)=>n+t.correct,0)}}
-  return Object.freeze({bank,competencies,tasks,questions,topics:bank.topics,levels,kinds,tools,topicTitle,filterQuestions,selectQuestions,grade,hydrate,recordResult,progress,examTopicRows,exportGift});
+  return Object.freeze({bank,competencies,tasks,questions,topics:bank.topics,levels,kinds,tools,topicTitle,filterQuestions,selectQuestions,grade,hydrate,recordResult,progress,examTopicRows,recentExamDays,exportGift});
 });

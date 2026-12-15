@@ -12,3 +12,17 @@ test('only graded simulations persist topic totals and hydrate those totals',()=
  state.history[1].examTopics[0].correct=2;
  assert.deepEqual(core.hydrate(state).history[1].examTopics,[]);
 });
+
+test('weighted study report includes 15 São Paulo calendar days and skips review drills',()=>{
+ const history=[
+  {kind:'simulado',at:'2026-12-01T03:00:00Z',examTopics:[{topic:'gtm',correct:2,total:3}]},
+  {kind:'simulado',at:'2026-12-01T02:59:59Z',examTopics:[{topic:'gtm',correct:0,total:8}]},
+  {kind:'simulado',at:'2026-12-15T13:00:00Z',examTopics:[{topic:'gtm',correct:4,total:5}]},
+  {kind:'simulado',at:'2026-12-15T15:00:00Z',examTopics:[{topic:'gtm',correct:4,total:5}]},
+  {kind:'revisao',at:'2026-12-15T13:00:00Z',examTopics:[{topic:'gtm',correct:0,total:2}]},
+ ];
+ assert.deepEqual(core.recentExamDays(history,new Date('2026-12-15T15:01:00Z')),[
+  {day:'2026-12-01',topics:[['gtm',2,3]]},
+  {day:'2026-12-15',topics:[['gtm',8,10]]},
+ ]);
+});

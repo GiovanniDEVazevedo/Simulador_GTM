@@ -56,3 +56,6 @@
 .tutoring-exam-bars meter::-moz-meter-bar { background:var(--accent-text); }
 .tutoring-exam-recommendations li + li { border-top:1px solid var(--line); padding-top:8px; }
 .tutoring-exam-recommendations li p { margin:4px 0 8px; }
+
+.tutoring-alignment { margin:12px 0; padding:10px 12px; border-inline-start:3px solid var(--accent-text); background:var(--panel-soft); }
+.tutoring-alignment p { margin:4px 0 0; font-size:.88rem; }

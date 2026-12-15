@@ -279,3 +279,20 @@ test('student shares only aggregate exam totals when the Control announces suppo
   }finally{await s.context.close()}
  }
 });
+
+test('the tutor sees the weighted 15-day report and a review date without a calendar action',async()=>{
+ const s=await open({viewport:{width:320,height:680},tutoring:{
+  user:{name:'Tutor fictício',email:'tutor@dp6.com.br',isTutor:true},tutor:null,feedback:[],progress:null,
+  capabilities:{examWindowSummary:true},mentees:[{name:'Aluno fictício',email:'aluno@dp6.com.br',shared_at:'2026-12-15T15:00:00Z',
+  summary:{bankVersion:'3',answered:13,attempts:13,correct:10,tasksCompleted:0,examWindow:{start:'2026-12-01',end:'2026-12-15',topics:[{topic:'consent',correct:10,total:13}]}}}]
+ }});
+ try{
+  await navigate(s.page,'tutoria');
+  await s.page.getByText('Desempenho nos últimos 15 dias').waitFor();
+  assert.match(await text(s.page,'.tutoring-exam-ring'),/77%/);
+  assert.match(await text(s.page,'.tutoring-alignment'),/30\/12\/2026/);
+  assert.equal(await s.page.locator('.tutoring-alignment a,.tutoring-alignment button').count(),0);
+  assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  assert.deepEqual(s.errors,[]);
+ }finally{await s.context.close()}
+});
