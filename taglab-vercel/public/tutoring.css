@@ -39,3 +39,23 @@
 @media(max-width:580px) {
   .tutoring-feedback form button { justify-self:stretch; }
 }
+
+/* Latest shared exam: readable values accompany every graphic. */
+.tutoring-exam { margin-block:14px; padding-block:12px; border-block:1px solid var(--line); }
+.tutoring-exam h6,.tutoring-exam-label { font-size:1rem; font-weight:700; margin:0 0 8px; }
+.tutoring-exam-overall { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:12px; }
+.tutoring-exam-ring { position:relative; display:grid; place-items:center; inline-size:76px; block-size:76px; flex:none; font-weight:750; }
+.tutoring-exam-ring svg { position:absolute; inset:0; inline-size:100%; block-size:100%; transform:rotate(-90deg); }
+.tutoring-exam-track { stroke:var(--border); }
+.tutoring-exam-arc { stroke:var(--accent-text); }
+.tutoring-exam-bars,.tutoring-exam-recommendations { margin:0 0 12px; padding:0; list-style:none; }
+.tutoring-exam-bars li { display:grid; gap:3px; margin-block:6px; }
+.tutoring-exam-bars meter { width:min(100%,320px); height:12px; accent-color:var(--dp6-amber); }
+.tutoring-exam-bars meter::-webkit-meter-bar { background:var(--panel-soft); border:1px solid var(--border); }
+.tutoring-exam-bars meter::-webkit-meter-optimum-value { background:var(--accent-text); }
+.tutoring-exam-bars meter::-moz-meter-bar { background:var(--accent-text); }
+.tutoring-exam-recommendations li + li { border-top:1px solid var(--line); padding-top:8px; }
+.tutoring-exam-recommendations li p { margin:4px 0 8px; }
+
+.tutoring-alignment { margin:12px 0; padding:10px 12px; border-inline-start:3px solid var(--accent-text); background:var(--panel-soft); }
+.tutoring-alignment p { margin:4px 0 0; font-size:.88rem; }
