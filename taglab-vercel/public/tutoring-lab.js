@@ -4,6 +4,68 @@
  if(!root)return;
  let data=null,busy=false,statusText='Conferindo sua sessão…',statusError=false;
  const drafts=new Map();
+ let pupilExams=null,tutorExams=null;
+ const ymd=key=>typeof key==='string'?key.split('-').reverse().join('/'):'';
+ const future=key=>new Date(Date.parse(key+'T00:00:00Z')+15*86400000).toISOString().slice(0,10);
+ const topicTitle=topic=>topic==='todos'?'Temas variados':window.TagLabQuestionBank?.topics?.find(t=>t.id===topic)?.label||topic;
+ async function loadExams(account){
+  pupilExams=null;tutorExams=null;
+  if(!data?.capabilities?.assignedExam)return;
+  const [own,team]=await Promise.allSettled([api('exams'),account.isTutor?api('tutor-exams'):Promise.resolve(null)]);
+  if(data?.user!==account)return;
+  if(own.status==='fulfilled')pupilExams=own.value;
+  if(team.status==='fulfilled')tutorExams=team.value;
+ }
+ function examReport(item){
+  const block=el('section',undefined,'tutoring-feedback');
+  block.append(el('strong',topicTitle(item.topic)+' · '+item.questionCount+' questões'),el('p','Dia combinado: '+ymd(item.dueOn)+(item.submittedAt?' · Resultado recebido':' · Aguardando resultado'),'muted'));
+  if(!item.result)return block;
+  const list=el('ul'),best=[...item.result].sort((a,b)=>b.correct-a.correct)[0],
+    needs=[...item.result].sort((a,b)=>(b.total-b.correct)-(a.total-a.correct))[0];
+  const emphasis=[best?.correct?'Mais acertos: '+topicTitle(best.topic):'',needs&&needs.total-needs.correct?'Mais erros: '+topicTitle(needs.topic):''].filter(Boolean);
+  if(emphasis.length)block.append(el('p',emphasis.join(' · ')));
+  for(const r of item.result){
+    const base=item.baseline?.find(t=>t.topic===r.topic);
+    const comparison=base&&base.total>=3&&r.total>=3?' · antes: '+base.correct+'/'+base.total+' ('+Math.round(100*base.correct/base.total)+'%)':' · sem amostra suficiente para comparar';
+    list.append(el('li',topicTitle(r.topic)+': '+r.correct+'/'+r.total+' acertos ('+Math.round(100*r.correct/r.total)+'%)'+comparison));
+  }
+  block.append(list,el('p','Comparação de prática, não prova de domínio. As questões e dificuldades podem ser diferentes.','muted'));
+  return block;
+ }
+ function renderTutorExams(card,p){
+  if(!tutorExams)return;
+  const items=tutorExams.items.filter(item=>item.learnerEmail===p.email);
+  for(const item of items)card.append(examReport(item));
+  if(items.some(item=>!item.submittedAt))return;
+  const form=el('form'),topic=el('select'),count=el('select'),due=el('input');
+  due.type='date';due.required=true;due.min=tutorExams.today;due.value=future(tutorExams.today);
+  for(const [id,label] of [['todos','Temas variados'],...(window.TagLabQuestionBank?.topics||[]).map(t=>[t.id,t.label])]){const option=el('option',label);option.value=id;topic.append(option);}
+  for(const n of [3,5,10]){const option=el('option',String(n));option.value=String(n);count.append(option);}count.value='5';
+  for(const [name,field] of [['Tema da prova',topic],['Quantidade de questões',count],['Dia da prova',due]]){const label=el('label',name);label.append(field);form.append(label);}
+  const submit=el('button','Solicitar prova ao pupilo');submit.type='submit';submit.disabled=busy;form.append(submit);
+  form.addEventListener('submit',async e=>{e.preventDefault();await mutate('request-exam',{learnerEmail:p.email,topic:topic.value,questionCount:Number(count.value),dueOn:due.value},'Prova solicitada. O pupilo pode consultá-la em Minha Tutoria.');});
+  card.append(form);
+ }
+ function renderPupilExams(){
+  if(!pupilExams?.items.length)return;
+  const section=el('section',undefined,'tutoring-card');
+  section.append(el('h4','Provas solicitadas pelo tutor'));
+  for(const item of pupilExams.items){
+   const card=examReport(item);
+   if(!item.submittedAt){
+    card.append(el('p','Ao finalizar esta prova, o TagLab envia automaticamente o resultado por tema ao tutor vinculado. Respostas individuais não são enviadas.'));
+    if(item.dueOn<=pupilExams.today)card.append(button('Abrir prova solicitada',()=>{
+      const problem=window.TagLabAssignedExam?.open(item);
+      if(problem===undefined)message('Aguarde o banco de questões terminar de carregar.',true);
+      else if(problem)message(problem,true);
+    }));
+    else card.append(el('p','Disponível no dia combinado.','muted'));
+   }
+   section.append(card);
+  }
+  root.append(section);
+ }
+
  const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n};
  const date=value=>new Date(value).toLocaleString('pt-BR');
  function button(text,action,secondary=false){const n=el('button',text,secondary?'secondary':'');n.type='button';n.disabled=busy;n.addEventListener('click',action);return n}
@@ -87,7 +149,7 @@
   return section;
  }
  async function mutate(path,input,success){if(busy)return false;busy=true;render();try{await api(path,input);await load();message(success);return true}catch(e){message(e.message,true);if(e.status===401){data=null;render()}return false}finally{busy=false;render()}}
- async function load(){try{data=await api('me');render();message('Conta conectada. A tutoria é visível apenas às pessoas autorizadas.')}catch(e){data=null;render();message(e.status===401?'Entre com sua conta DP6 para ver seu tutor e compartilhar seu progresso.':e.message,e.status!==401)}}
+ async function load(){try{data=await api('me');await loadExams(data.user);render();message('Conta conectada. A tutoria é visível apenas às pessoas autorizadas.')}catch(e){data=null;render();message(e.status===401?'Entre com sua conta DP6 para ver seu tutor e compartilhar seu progresso.':e.message,e.status!==401)}}
  function renderStudy(progress){
   const local=summary();
   progress.replaceChildren();
@@ -108,7 +170,7 @@
  async function refresh(){
   if(busy)return;
   busy=true;render();message('Atualizando a tutoria…');
-  try{data=await api('me');message('Tutoria atualizada.')}
+  try{data=await api('me');await loadExams(data.user);message('Tutoria atualizada.')}
   catch(e){if(e.status===401)data=null;message(e.status===401?'Sua sessão expirou. Entre com sua conta DP6 novamente.':e.message,true)}
   finally{busy=false;render();document.querySelector('#tutoring-refresh')?.focus()}
  }
@@ -146,9 +208,10 @@
    for(const p of data.mentees){const card=el('article',undefined,'tutoring-feedback');card.append(el('h5',p.name),el('p',p.email),el('p',progressText(p.summary)));if(p.shared_at)card.append(el('small','Autoavaliação enviada em '+date(p.shared_at)));
     const exam=renderExam(p.summary);if(exam)card.append(exam);else if(data.capabilities?.examTopicSummary)card.append(el('p','Sem resultados por tema compartilhados para este período.','muted'));
     const next=alignment(p.shared_at);if(next)card.append(next);
-    const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);team.append(card)}root.append(team);
+    const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);renderTutorExams(card,p);team.append(card)}root.append(team);
   }
   root.append(overview);
+  renderPupilExams();
 
   const progress=el('section',undefined,'tutoring-card tutoring-study');
   progress.id='tutoring-study';
