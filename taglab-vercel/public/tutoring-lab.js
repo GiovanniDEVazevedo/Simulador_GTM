@@ -71,6 +71,11 @@
   shared.append(el('h4','Meu resumo compartilhado'),el('p',progressText(data.progress?.summary),data.progress?'':'tutoring-empty'));
   if(data.progress)shared.append(el('p','Último envio: '+date(data.progress.sharedAt),'muted'));
   overview.append(shared);
+  if(data.user.isTutor){const team=el('section',undefined,'tutoring-card tutoring-team');team.append(el('h4','Meus alunos'),el('p','Você acompanha somente os alunos vinculados a você pela administração.'));
+   if(!data.mentees.length)team.append(el('p','Nenhum aluno atribuído a você por enquanto.'));
+   for(const p of data.mentees){const card=el('article',undefined,'tutoring-feedback');card.append(el('h5',p.name),el('p',p.email),el('p',progressText(p.summary)));if(p.shared_at)card.append(el('small','Autoavaliação enviada em '+date(p.shared_at)));
+    const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);team.append(card)}root.append(team);
+  }
   root.append(overview);
 
   const progress=el('section',undefined,'tutoring-card tutoring-study');
@@ -87,11 +92,7 @@
     feedback.append(card);
   }
   root.append(feedback);
-  if(data.user.isTutor){const team=el('section',undefined,'tutoring-card tutoring-team');team.append(el('h4','Meus alunos'),el('p','Você acompanha somente os alunos vinculados a você pela administração.'));
-   if(!data.mentees.length)team.append(el('p','Nenhum aluno atribuído a você por enquanto.'));
-   for(const p of data.mentees){const card=el('article',undefined,'tutoring-feedback');card.append(el('h5',p.name),el('p',p.email),el('p',progressText(p.summary)));if(p.shared_at)card.append(el('small','Autoavaliação enviada em '+date(p.shared_at)));
-    const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);team.append(card)}root.insertBefore(team,overview);
-  }
+
  }
  document.querySelector('#account-open')?.addEventListener('click',()=>{window.TagLab?.navigate('tutoria');load()});
  window.addEventListener?.('taglab:content-ready',()=>{
