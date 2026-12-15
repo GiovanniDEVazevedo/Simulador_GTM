@@ -230,3 +230,52 @@ test('signed-in tutoring shows profile, progress and feedback without overflow a
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
 });
+
+test('shared exam gives the tutor a chart and concrete recommendations without exposing them to a pupil',async()=>{
+ const examTopics=[{topic:'consent',correct:1,total:3},{topic:'ga4',correct:2,total:2}];
+ const progress={bankVersion:'3',answered:5,attempts:5,correct:3,tasksCompleted:0,examTopics};
+ for(const isTutor of [true,false]){
+  const s=await open({viewport:{width:320,height:680},tutoring:{
+    user:{name:'Pessoa fictícia',email:'demo@dp6.com.br',isTutor},tutor:null,feedback:[],
+    capabilities:{examTopicSummary:true},mentees:isTutor?[{name:'Aluno fictício',email:'aluno@dp6.com.br',summary:progress}]:[],
+    progress:isTutor?null:{summary:progress,sharedAt:'2026-12-15T12:00:00Z'}
+  }});
+  try{
+   await navigate(s.page,'tutoria');
+   await s.page.getByText('Pessoa fictícia',{exact:true}).waitFor();
+   if(isTutor){
+    await s.page.getByText('3 de 5 acertos · 2 erros',{exact:true}).waitFor();
+    assert.equal(await s.page.locator('.tutoring-exam-ring svg').count(),1);
+    assert.equal(await s.page.locator('.tutoring-exam-bars meter').count(),2);
+    assert.match(await text(s.page,'.tutoring-exam-recommendations'),/revogação de consentimento/);
+    assert.doesNotMatch(await text(s.page,'.tutoring-exam-recommendations'),/GA4/);
+    assert(await s.page.getByRole('button',{name:'Enviar orientação'}).isVisible());
+   }else assert.equal(await s.page.locator('.tutoring-exam').count(),0);
+   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+   assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close()}
+ }
+});
+test('student shares only aggregate exam totals when the Control announces support',async()=>{
+ for(const supports of [true,false]){
+  const s=await open({tutoring:{user:{name:'Pupilo fictício',email:'pupilo@dp6.com.br',isTutor:false},
+   capabilities:supports?{examTopicSummary:true}:undefined,tutor:null,feedback:[],progress:null,mentees:[]}});
+  let body;
+  try{
+   await s.context.route(origin+'/api/learning/progress',async route=>{body=route.request().postDataJSON();await route.fulfill({json:{sharedAt:'2026-12-15T12:00:00Z'}});});
+   await s.page.evaluate(()=>{
+    const c=window.TagLabLearning,state=c.hydrate(null),q=c.questions[0];
+    state.session={kind:'simulado'};
+    c.recordResult(state,c.grade({[q.id]:q.correct},[q.id]),'2026-12-15T12:00:00Z');
+    localStorage.setItem('taglab_learning_v2',JSON.stringify(state));
+    window.dispatchEvent(new Event('taglab:content-ready'));
+   });
+   await navigate(s.page,'tutoria');
+   await s.page.getByRole('button',{name:'Compartilhar meu resumo com o tutor'}).click();
+   await s.page.getByText('Resumo compartilhado. O tutor já pode consultá-lo.').waitFor();
+   assert.deepEqual(Object.keys(body).sort(),['answered','attempts','bankVersion','correct',...(supports?['examTopics']:[]),'tasksCompleted'].sort());
+   if(supports)assert.deepEqual(body.examTopics.map(row=>Object.keys(row).sort()),[['correct','topic','total']]);
+   assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close()}
+ }
+});

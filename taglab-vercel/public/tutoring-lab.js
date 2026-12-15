@@ -13,9 +13,61 @@
  function summary(){
   const c=window.TagLabLearning,s=window.TagLabStorage;if(!c||!s)return null;
   const state=c.hydrate(s.readJSON('taglab_learning_v2',null)),p=c.progress(state);
-  return {bankVersion:String(c.bank.version),answered:p.seen,attempts:p.attempts,correct:p.correct,tasksCompleted:c.tasks.filter(t=>state.tasks[t.id]).length};
+  const latest=state.history.find(entry=>entry.kind==='simulado');
+  const examTopics=latest?.examTopics;
+  return {bankVersion:String(c.bank.version),answered:p.seen,attempts:p.attempts,correct:p.correct,tasksCompleted:c.tasks.filter(t=>state.tasks[t.id]).length,...(data?.capabilities?.examTopicSummary&&examTopics?.length?{examTopics}:{})};
  }
  function progressText(p){return p?`${p.answered} questões praticadas · ${p.correct} acertos em ${p.attempts} respostas · ${p.tasksCompleted} atividades marcadas · banco ${p.bankVersion}`:'Nenhum resumo compartilhado.'}
+ const nextPractice={
+  gtm:'Revise o Data Layer e os acionadores no Preview. Depois, peça pra identificar por que uma tag não disparou num cenário diferente.',
+  ga4:'Pratique um evento de e-commerce. Depois, peça pra distinguir o evento no Data Layer da confirmação no destino.',
+  gtg:'Pratique o diagnóstico no cenário de gateway. Depois, peça pra explicar por que um HTTP 200 na CDN não comprova recebimento no GA4.',
+  consent:'Pratique a revogação de consentimento. Daqui a alguns dias, peça pra diagnosticar outro caso com uma sequência de eventos diferente.',
+  upd:'Revise o mapeamento UPD/EC com dados fictícios. Depois, peça pra identificar um campo mapeado incorretamente num novo exercício.',
+  offline:'Pratique uma conversão de lead fictícia. Depois, peça pra identificar quais dados ligam uma nova venda ao clique.',
+  'data-manager':'Revise o mapeamento de uma importação. Depois, peça pra conferir estrutura e destino em outro cenário.',
+  architecture:'Pratique a investigação de uma falha na aba de diagnóstico. Depois, peça pra escolher a evidência necessária num cenário diferente.'
+ };
+ function renderExam(payload){
+  const raw=payload?.examTopics;
+  if(!Array.isArray(raw)||!raw.length||raw.length>40)return null;
+  const topics=raw.filter(r=>r&&typeof r.topic==='string'&&/^[a-z][a-z0-9-]{0,39}$/.test(r.topic)&&Number.isInteger(r.total)&&r.total>0&&r.total<=10000&&Number.isInteger(r.correct)&&r.correct>=0&&r.correct<=r.total)
+   .map(r=>({...r,wrong:r.total-r.correct,label:window.TagLabQuestionBank?.topics?.find(t=>t.id===r.topic)?.label||r.topic}));
+  if(topics.length!==raw.length||new Set(topics.map(t=>t.topic)).size!==topics.length)return null;
+  const total=topics.reduce((n,t)=>n+t.total,0),correct=topics.reduce((n,t)=>n+t.correct,0),rate=correct/total;
+  const section=el('section',undefined,'tutoring-exam');
+  section.append(el('h6','Último simulado compartilhado'));
+  const chart=el('div',undefined,'tutoring-exam-overall'),ring=el('div',undefined,'tutoring-exam-ring');
+  ring.title='Gráfico de acertos e erros';
+  ring.setAttribute('aria-hidden','true');
+  const svg=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag);
+  const graphic=svg('svg');graphic.setAttribute('viewBox','0 0 44 44');
+  for(const isValue of [false,true]){
+   const arc=svg('circle');for(const [k,v] of Object.entries({cx:22,cy:22,r:17,pathLength:100,fill:'none','stroke-width':5}))arc.setAttribute(k,String(v));
+   arc.setAttribute('class',isValue?'tutoring-exam-arc':'tutoring-exam-track');
+   if(isValue)arc.setAttribute('stroke-dasharray',String(rate*100)+' 100');
+   graphic.append(arc);
+  }
+  ring.append(graphic,el('span',Math.round(rate*100)+'%'));
+  chart.append(ring,el('p',correct+' de '+total+' acertos · '+(total-correct)+' erros'));
+  section.append(chart,el('p','Acertos por tema','tutoring-exam-label'));
+  const rows=el('ul',undefined,'tutoring-exam-bars');
+  for(const t of topics){
+   const row=el('li'),meter=el('meter');meter.max=t.total;meter.value=t.correct;
+   meter.setAttribute('aria-label',t.label+': '+t.correct+' de '+t.total+' acertos');
+   row.append(el('span',t.label+' · '+t.correct+' de '+t.total),meter);rows.append(row);
+  }
+  section.append(rows,el('p','Sugestões de conteúdo','tutoring-exam-label'));
+  const priorities=topics.filter(t=>t.wrong>0&&Object.hasOwn(nextPractice,t.topic))
+   .sort((a,b)=>Number(b.total>=2)-Number(a.total>=2)||b.wrong-a.wrong||b.wrong/b.total-a.wrong/a.total||a.topic.localeCompare(b.topic)).slice(0,3);
+  if(priorities.length){
+   const list=el('ul',undefined,'tutoring-exam-recommendations');
+   for(const t of priorities){const item=el('li');item.append(el('strong',t.label+' · '+t.wrong+' de '+t.total+' com erro'+(t.total===1?' (amostra pequena)':'')),el('p',nextPractice[t.topic]));list.append(item);}
+   section.append(list);
+  }else section.append(el('p',correct===total?'Nenhum erro neste simulado. Se quiser confirmar o aprendizado, combine um cenário diferente.':'Ainda não há sugestão para os temas com erro neste simulado.','muted'));
+  section.append(el('p','Sugestões para o tutor revisar. Nada é enviado automaticamente ao pupilo.','muted'));
+  return section;
+ }
  async function mutate(path,input,success){if(busy)return false;busy=true;render();try{await api(path,input);await load();message(success);return true}catch(e){message(e.message,true);if(e.status===401){data=null;render()}return false}finally{busy=false;render()}}
  async function load(){try{data=await api('me');render();message('Conta conectada. A tutoria é visível apenas às pessoas autorizadas.')}catch(e){data=null;render();message(e.status===401?'Entre com sua conta DP6 para ver seu tutor e compartilhar seu progresso.':e.message,e.status!==401)}}
  function renderStudy(progress){
@@ -31,7 +83,7 @@
     progress.append(stats);
     progress.append(button('Compartilhar meu resumo com o tutor',()=>mutate('progress',local,'Resumo compartilhado. O tutor já pode consultá-lo.')));
   }else progress.append(el('p','O resumo aparece quando o conteúdo de estudo terminar de carregar.','tutoring-empty'));
-  progress.append(el('p','Compartilhe apenas o progresso que você realizou neste navegador. Enviamos somente contagens do questionário e das atividades; os payloads dos laboratórios ficam no navegador.','muted'));
+  progress.append(el('p','Compartilhe apenas o progresso que você realizou neste navegador. Enviamos somente contagens do questionário, das atividades e, quando disponível, de acertos por tema no último simulado. Respostas individuais e payloads ficam no navegador.','muted'));
   progress.append(el('p','Autoavaliação de estudo. Os resultados são editáveis no navegador e não comprovam domínio ou recebimento de eventos nas ferramentas Google.','muted'));
 
  }
@@ -74,6 +126,7 @@
   if(data.user.isTutor){const team=el('section',undefined,'tutoring-card tutoring-team');team.append(el('h4','Meus alunos'),el('p','Você acompanha somente os alunos vinculados a você pela administração.'));
    if(!data.mentees.length)team.append(el('p','Nenhum aluno atribuído a você por enquanto.'));
    for(const p of data.mentees){const card=el('article',undefined,'tutoring-feedback');card.append(el('h5',p.name),el('p',p.email),el('p',progressText(p.summary)));if(p.shared_at)card.append(el('small','Autoavaliação enviada em '+date(p.shared_at)));
+    const exam=renderExam(p.summary);if(exam)card.append(exam);else if(data.capabilities?.examTopicSummary)card.append(el('p','Aguardando um simulado compartilhado com resultados por tema.','muted'));
     const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);team.append(card)}root.append(team);
   }
   root.append(overview);
