@@ -1,13 +1,13 @@
 .tutoring-link{display:inline-flex;padding:10px 16px;border-radius:8px;background:var(--dp6-amber);color:var(--dp6-ink);text-decoration:none;font-weight:600}.tutoring-card{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}.tutoring-card h4{margin:16px 0 8px}.tutoring-feedback{padding:16px;margin-top:12px;border:1px solid var(--line);border-radius:10px}.tutoring-feedback p{white-space:pre-wrap;overflow-wrap:anywhere}.tutoring-feedback form{display:grid;gap:12px;margin-top:14px}.tutoring-feedback label{display:grid;gap:8px}#tutoring-account>p{overflow-wrap:anywhere}#tutoring-account .muted{font-size:.88rem;color:var(--muted)}
 
 /* Minha Tutoria shares the light/dark DP6 tokens and keeps account actions distinct. */
-#tutoring-account { margin-bottom:24px; }
+#tutoring-account { min-width:0; margin-bottom:24px; }
 #tutoring-account .section-top { margin-bottom:10px; }
 #tutoring-account .section-top .eyebrow { display:block; margin-bottom:5px; font-size:.75rem; line-height:1.4; }
 #tutoring-account .section-top h3 { margin:0; }
 .tutoring-status { margin:0 0 16px; color:var(--muted); font-size:.83rem; }
 .tutoring-status.is-error { padding:10px 12px; color:var(--ink); border:1px dashed var(--accent-text); border-radius:8px; background:var(--accent-soft); }
-.tutoring-profile { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:center; padding:12px; background:var(--panel-soft); border:1px solid var(--border); border-radius:10px; }
+.tutoring-profile { display:flex; flex-wrap:wrap; gap:10px 12px; align-items:center; padding:12px; background:var(--panel-soft); border-bottom:1px solid var(--border); }
 .tutoring-identity { display:flex; min-width:0; align-items:center; gap:9px; flex:1 1 170px; }
 .tutoring-identity > div { min-width:0; }
 .tutoring-identity strong,.tutoring-identity small { display:block; overflow-wrap:anywhere; }
@@ -16,7 +16,7 @@
 .tutoring-badge { padding:4px 8px; border-radius:999px; background:var(--accent-soft); color:var(--accent-text); font-size:.7rem; font-weight:700; }
 .tutoring-profile button { min-height:44px; }
 .tutoring-overview { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin-top:16px; }
-.tutoring-summary-card { min-width:0; margin:0; padding:13px; border:1px solid var(--border); border-radius:9px; overflow-wrap:anywhere; }
+.tutoring-summary-card { min-width:0; margin:0; padding:12px 0; border:0; border-top:1px solid var(--border); overflow-wrap:anywhere; }
 .tutoring-summary-card h4,.tutoring-study h4,.tutoring-guidance h4 { margin:0 0 7px; }
 .tutoring-summary-card p:last-child,.tutoring-feedback p:last-child,.tutoring-empty { margin-bottom:0; }
 .tutoring-study .muted:first-of-type { margin-top:9px; }
@@ -25,7 +25,7 @@
 .tutoring-stat dt { color:var(--muted); font-size:.75rem; line-height:1.25; overflow-wrap:anywhere; }
 .tutoring-stat dd { margin:0; color:var(--accent-text); font-size:1.25rem; font-weight:800; }
 .tutoring-empty { padding:9px 10px; background:var(--panel-soft); border-radius:7px; color:var(--muted); }
-.tutoring-feedback { background:var(--panel-soft); }
+.tutoring-feedback { padding:12px 0 0; border:0; border-top:1px solid var(--border); border-radius:0; background:none; }
 .tutoring-feedback small { color:var(--muted); overflow-wrap:anywhere; }
 @media(max-width:580px) {
   .tutoring-overview { grid-template-columns:minmax(0,1fr); }
