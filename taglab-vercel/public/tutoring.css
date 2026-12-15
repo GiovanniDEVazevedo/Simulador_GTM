@@ -31,3 +31,11 @@
   .tutoring-overview { grid-template-columns:minmax(0,1fr); }
   .tutoring-study > button { width:100%; }
 }
+
+.tutoring-team > h4 { margin:0 0 6px; }
+.tutoring-team > p { margin:0 0 12px; color:var(--muted); }
+.tutoring-team .tutoring-feedback h5 { margin:0 0 4px; font-size:1rem; overflow-wrap:anywhere; }
+.tutoring-feedback form button { justify-self:start; min-height:44px; }
+@media(max-width:580px) {
+  .tutoring-feedback form button { justify-self:stretch; }
+}
