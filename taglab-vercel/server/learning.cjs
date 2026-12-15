@@ -49,7 +49,7 @@ function createHandler({env=process.env,fetcher=globalThis.fetch,now=()=>Date.no
     res.setHeader('Set-Cookie',[cookie(LOGIN,'',0),cookie(SESSION,data.token,remaining)]);
     return redirect(app+'/#tutoria');
    }
-   const methods={me:'GET',progress:'POST',feedback:'POST',logout:'POST'};
+   const methods={me:'GET',progress:'POST',feedback:'POST',exams:'GET','tutor-exams':'GET','request-exam':'POST','submit-exam':'POST',logout:'POST'};
    if(!methods[action])throw new HTTPError(404,'Endpoint não encontrado.');
    if(req.method!==methods[action])throw new HTTPError(405,'Método não permitido.');
    if(req.method==='POST'&&req.headers.origin!==app)throw new HTTPError(403,'Origem inválida. Atualize a página do TagLab.');

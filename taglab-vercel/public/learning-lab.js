@@ -41,12 +41,39 @@
   $('#learning-bank-prev').onclick=()=>{page--;renderBank();$('#learning-bank-list').focus()};$('#learning-bank-next').onclick=()=>{page++;renderBank();$('#learning-bank-list').focus()};
   for(const name of ['bank','session','progress'])$('#learning-view-'+name).onclick=()=>chooseView(name);
   $('#learning-use-filters').onclick=()=>chooseView('session');$('#learning-go-filters').onclick=()=>chooseView('bank');
-  function begin(ids,kind){if(!ids.length)return false;state.session={ids,answers:{},graded:false,index:0,kind,at:new Date().toISOString()};save();chooseView('session');notify('Tentativa iniciada com '+quantity(ids.length,'questão','questões')+'. Seu rascunho é salvo neste navegador.');return true}
+  let examSubmitting=false,examNotice='';
+  async function submitAssigned(){
+    const s=state.session;if(!s?.examId||!s.graded||s.examSent||examSubmitting)return;
+    const grade=core.grade(s.answers,s.ids);
+    if(!grade.complete)return;
+    examSubmitting=true;examNotice='Enviando resultado ao tutor…';renderResult();
+    try{
+      const topics=Object.entries(grade.topics).map(([topic,{correct,total}])=>({topic,correct,total}));
+      const response=await fetch('/api/learning/submit-exam',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:s.examId,topics}),signal:AbortSignal.timeout(15000)});
+      const body=await response.json();
+      if(!response.ok||!body.submittedAt)throw Error(body.error||'O envio ainda não foi confirmado.');
+      s.examSent=true;save();examNotice='Resultado entregue ao tutor.';
+    }catch(error){examNotice='Resultado salvo neste navegador, mas ainda não entregue. '+(error.message||'Tente novamente.');}
+    finally{examSubmitting=false;renderResult();}
+  }
+  window.TagLabAssignedExam={
+    open(exam){
+      if(state.session?.examId===exam.id){app.navigate('exercicios');chooseView('session');return '';}
+      if(state.session&&!state.session.graded)return 'Conclua a tentativa aberta antes de começar esta prova.';
+      if(state.session?.examId&&!state.session.examSent)return 'Envie a prova anterior antes de começar outra.';
+      const ids=core.selectQuestions(exam.topic==='todos'?{}:{topic:exam.topic},exam.questionCount);
+      if(ids.length!==exam.questionCount)return 'Ainda não há questões suficientes no banco para esta prova.';
+      if(!begin(ids,'prova-tutor'))return 'Não foi possível iniciar a prova.';
+      state.session.examId=exam.id;state.session.examSent=false;examNotice='';save();app.navigate('exercicios');chooseView('session');return '';
+    }
+  };
+  function begin(ids,kind){if(!ids.length)return false;
+    if(state.session?.examId&&!state.session.examSent){notify('Conclua a prova solicitada e confirme a entrega antes de iniciar outra tentativa.',true);chooseView('session');return false;}state.session={ids,answers:{},graded:false,index:0,kind,at:new Date().toISOString()};save();chooseView('session');notify('Tentativa iniciada com '+quantity(ids.length,'questão','questões')+'. Seu rascunho é salvo neste navegador.');return true}
   $('#learning-start').onclick=()=>{const count=$('#learning-size').value;const ids=core.selectQuestions(state.filters,count==='all'?'all':Number(count),state.bookmarks);if(!begin(ids,'simulado'))notify('Nenhuma questão disponível com esses filtros.',true)};
   function renderJumps(){const list=$('#learning-jump');list.replaceChildren();const s=state.session;if(!s)return;for(const [i,id]of s.ids.entries()){const answered=Number.isInteger(s.answers[id]);const b=button(String(i+1),()=>{s.index=i;save();renderSession()},'question-jump'+(answered?' answered':'')+(s.index===i?' current':''));b.setAttribute('aria-label','Questão '+(i+1)+(answered?' respondida':' pendente'));if(s.index===i)b.setAttribute('aria-current','step');list.append(b)}}
   function renderSession(){
     const s=state.session;$('#learning-session-container').hidden=!s;if(!s)return;
-    $('#learning-scope').textContent=(s.kind==='simulado'?'Simulado':s.kind==='legado'?'Tentativa anterior preservada':'Revisão')+' · '+quantity(s.ids.length,'questão','questões');
+    $('#learning-scope').textContent=(s.kind==='prova-tutor'?'Prova solicitada pelo tutor · resultado enviado ao concluir':s.kind==='simulado'?'Simulado':s.kind==='legado'?'Tentativa anterior preservada':'Revisão')+' · '+quantity(s.ids.length,'questão','questões');
     $('#learning-position').textContent='Questão '+(s.index+1)+' de '+s.ids.length;
     $('#learning-answered').textContent=s.ids.filter(id=>Number.isInteger(s.answers[id])).length+' / '+s.ids.length+' respondidas';
     renderJumps();const list=$('#learning-questions');list.replaceChildren();const q=core.questions.find(q=>q.id===s.ids[s.index]),field=el('fieldset',undefined,'quiz-question');field.id='question-'+q.id;field.tabIndex=-1;field.append(el('legend',q.question),metadata(q));
@@ -55,12 +82,17 @@
     $('#learning-question-prev').disabled=s.index===0;$('#learning-question-next').disabled=s.index===s.ids.length-1;$('#learning-grade').disabled=s.graded;
     renderResult();notify(s.graded?'Tentativa já corrigida. Navegue para revisar as explicações.':'Rascunho em andamento. Responda todas as questões antes de corrigir.');
   }
-  function renderResult(){const box=$('#learning-summary');box.replaceChildren();const s=state.session,result=s?.graded?core.grade(s.answers,s.ids):null;$('#learning-retry').hidden=!result?.complete||!result.reviewIds.length;if(!result?.complete)return;
+  function renderResult(){const box=$('#learning-summary');box.replaceChildren();const s=state.session,result=s?.graded?core.grade(s.answers,s.ids):null;$('#learning-retry').hidden=!result?.complete||!result.reviewIds.length||!!s?.examId&&!s.examSent;if(!result?.complete)return;
+    if(s.examId){
+      const notice=el('p',examNotice||(s.examSent?'Resultado entregue ao tutor.':'Resultado pendente de envio.'),'muted');
+      notice.setAttribute('role','status');box.append(notice);
+      if(!s.examSent){const retry=el('button','Tentar enviar resultado');retry.type='button';retry.disabled=examSubmitting;retry.onclick=submitAssigned;box.append(retry);}
+    }
     box.append(el('h3',result.score+' / '+result.total+' acertos · '+result.percent+'%'),el('p','Resultado desta seleção. Simulados com temas ou tamanhos diferentes não são comparações equivalentes.','muted'));
     const table=el('table'),head=el('thead'),row=el('tr');row.append(el('th','Tema'),el('th','Acertos'));head.append(row);table.append(head);const body=el('tbody');for(const [topic,score]of Object.entries(result.topics)){const tr=el('tr');tr.append(el('td',core.topicTitle(topic)),el('td',score.correct+' / '+score.total));body.append(tr)}table.append(body);const wrap=el('div',undefined,'table-wrap');wrap.append(table);box.append(wrap,el('p',result.reviewIds.length?'Navegue pelas questões para ler as explicações ou refaça apenas os erros.':'Todas corretas nesta seleção. Complete a avaliação com uma prática e explicação ao tutor.'));
   }
   $('#learning-question-prev').onclick=()=>{if(state.session.index>0)state.session.index--;save();renderSession()};$('#learning-question-next').onclick=()=>{if(state.session.index<state.session.ids.length-1)state.session.index++;save();renderSession()};
-  $('#learning-grade').onclick=()=>{const s=state.session;if(!s||s.graded)return;const result=core.grade(s.answers,s.ids);if(!result.complete){s.index=s.ids.indexOf(result.missing[0]);save();renderSession();notify((result.missing.length===1?'Falta 1 resposta.':'Faltam '+result.missing.length+' respostas.')+' Voltamos à primeira questão pendente.',true);$('#question-'+result.missing[0]).focus();return}s.graded=true;core.recordResult(state,result,new Date().toISOString());save();renderSession();renderStats();notify('Correção concluída: '+result.score+' de '+result.total+' respostas corretas. Abra as fontes e revise o impacto no conjunto.');};
+  $('#learning-grade').onclick=()=>{const s=state.session;if(!s||s.graded)return;const result=core.grade(s.answers,s.ids);if(!result.complete){s.index=s.ids.indexOf(result.missing[0]);save();renderSession();notify((result.missing.length===1?'Falta 1 resposta.':'Faltam '+result.missing.length+' respostas.')+' Voltamos à primeira questão pendente.',true);$('#question-'+result.missing[0]).focus();return}s.graded=true;core.recordResult(state,result,new Date().toISOString());save();renderSession();renderStats();if(s.examId)void submitAssigned();notify('Correção concluída: '+result.score+' de '+result.total+' respostas corretas. Abra as fontes e revise o impacto no conjunto.');};
   $('#learning-retry').onclick=()=>{const s=state.session;if(!s?.graded)return;const result=core.grade(s.answers,s.ids);begin(result.reviewIds,'revisao')};
   function renderTasks(){const list=$('#learning-tasks');list.replaceChildren();for(const task of core.tasks){const row=el('div',undefined,'upd-exercise'),label=el('label',undefined,'check'),input=el('input');input.type='checkbox';input.checked=!!state.tasks[task.id];input.onchange=()=>{state.tasks[task.id]=input.checked;save();renderStats()};label.append(input,document.createTextNode(task.title));const details=el('details');details.append(el('summary','Conferir resultado esperado'),el('p',task.expected));row.append(label,el('p',task.task),details,button('Abrir laboratório',()=>app.navigate(task.tab)));list.append(row)}}
   function renderProgress(){const p=core.progress(state);$('#learning-progress-summary').textContent=p.seen+' de '+core.questions.length+' questões já corrigidas. '+quantity(p.correct,'acerto','acertos')+' em '+quantity(p.attempts,'resposta acumulada','respostas acumuladas')+'. '+p.wrongIds.length+' questões têm a última resposta incorreta.';const body=$('#learning-topic-progress');body.replaceChildren();for(const t of p.topics){const row=el('tr');row.append(el('td',t.label),el('td',t.seen+' / '+t.total),el('td',t.attempts?t.correct+' / '+t.attempts+' · '+Math.round(t.correct/t.attempts*100)+'%':'—'));body.append(row)}$('#learning-review-mistakes').disabled=!p.wrongIds.length;$('#learning-legacy').hidden=state.legacyBest===null;if(state.legacyBest!==null)$('#learning-legacy').textContent='Melhor nota do questionário anterior de 12 itens: '+state.legacyBest+'%. Preservada como legado; não equivale a uma nota no banco novo.';

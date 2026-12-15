@@ -296,3 +296,37 @@ test('the tutor sees the weighted 15-day report and a review date without a cale
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
 });
+
+test('assigned tutoring exam announces automatic delivery, submits only scores, and handles retry',async()=>{
+ const demoId='bb5117c0-49d3-4bcc-a399-ccbf73fae15c';
+ const s=await open({viewport:{width:400,height:780},tutoring:{
+  user:{name:'Pupilo fictício',email:'pupilo@dp6.com.br',isTutor:false},tutor:null,feedback:[],progress:null,mentees:[],capabilities:{assignedExam:true},
+ }});
+ try{
+  s.page.setDefaultTimeout(7500);
+  let submits=[];
+  await s.context.route(origin+'/api/learning/exams',route=>route.fulfill({json:{today:'2026-12-30',items:[{id:demoId,topic:'consent',questionCount:3,dueOn:'2026-12-30'}]}}));
+  await s.context.route(origin+'/api/learning/submit-exam',route=>{
+   submits.push(route.request().postDataJSON());
+   return submits.length===1?route.fulfill({status:503,json:{error:'Falha temporária'}}):route.fulfill({json:{submittedAt:'2026-12-30T16:00:00Z'}});
+  });
+  await navigate(s.page,'tutoria');
+  await s.page.getByRole('button',{name:'Atualizar tutoria'}).click();
+  await s.page.getByText(/envia automaticamente o resultado por tema/).waitFor();
+  await s.page.getByRole('button',{name:'Abrir prova solicitada'}).click();
+  for(let i=0;i<3;i++){
+   await s.page.locator('#learning-session-container .quiz-option input[type=radio]').first().check();
+   if(i<2)await s.page.locator('#learning-question-next').click();
+  }
+  await s.page.locator('#learning-grade').click();
+  await s.page.getByText(/ainda não entregue/).waitFor();
+  await s.page.getByRole('button',{name:'Tentar enviar resultado'}).click();
+  await s.page.getByText('Resultado entregue ao tutor.').waitFor();
+  assert.equal(submits.length,2);assert.deepEqual(submits[0],submits[1]);
+  assert.deepEqual(Object.keys(submits[0]).sort(),['id','topics']);
+  assert.equal(submits[0].id,demoId);
+  assert.deepEqual(Object.keys(submits[0].topics[0]).sort(),['correct','topic','total']);
+  assert.equal(submits[0].topics[0].total,3);
+  assert.deepEqual(s.errors,[]);
+ }finally{await s.context.close()}
+});
