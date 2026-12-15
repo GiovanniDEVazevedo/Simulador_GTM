@@ -223,3 +223,6 @@ input::placeholder, textarea::placeholder { color: var(--muted-soft); opacity: 1
   html, body, body * { scrollbar-width: none; }
   html::-webkit-scrollbar, body::-webkit-scrollbar, body *::-webkit-scrollbar { display: none; }
 }
+
+/* Data Layer keeps a dark surface in both app themes. */
+:root .monitor-toolbar #event-filter::placeholder { color:var(--monitor-muted); opacity:1; }
