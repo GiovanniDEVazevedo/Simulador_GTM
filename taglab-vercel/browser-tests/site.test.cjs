@@ -297,6 +297,81 @@ test('the tutor sees the weighted 15-day report and a review date without a cale
  }finally{await s.context.close()}
 });
 
+test('tutoring sync shares results and guidance across open sessions without losing drafts',async()=>{
+ const pupilEmail='pupilo@dp6.com.br', tutorEmail='tutor@dp6.com.br';
+ const pupilUser={name:'Pupilo do teste',email:pupilEmail,isTutor:false};
+ const tutorUser={name:'Tutor do teste',email:tutorEmail,isTutor:true};
+ let summary=null,feedback=[],checks=0,unavailable=false,expired=false;
+ const pupil=await open(), tutor=await open();
+ try{
+  await pupil.context.route('**/api/learning/**',route=>{
+   const op=route.request().url().split('/').at(-1);
+   if(op==='progress'){
+    summary={...route.request().postDataJSON(),examTopics:[{topic:'ga4',correct:2,total:3}]};
+    return route.fulfill({json:{ok:true}});
+   }
+   if(op==='me'){
+    checks++;
+    if(expired)return route.fulfill({status:401,json:{error:'Sessão expirada'}});
+    if(unavailable)return route.fulfill({status:503,json:{error:'Indisponível'}});
+    return route.fulfill({json:{user:pupilUser,tutor:tutorUser,feedback,mentees:[],progress:summary?{summary}:null}});
+   }
+   return route.continue();
+  });
+  await tutor.context.route('**/api/learning/**',route=>{
+   const op=route.request().url().split('/').at(-1);
+   if(op==='feedback'){
+    feedback=[{created_at:'2026-12-15T15:00:00Z',tutor_email:tutorEmail,message:route.request().postDataJSON().message}];
+    return route.fulfill({json:{ok:true}});
+   }
+   if(op==='me')return route.fulfill({json:{user:tutorUser,tutor:null,feedback:[],progress:null,mentees:[{...pupilUser,summary}]}});
+   return route.continue();
+  });
+  // Use a foreground-state mock so both independent sessions can be exercised headlessly.
+  for(const s of [pupil,tutor]){
+   await s.context.addInitScript(()=>Object.defineProperty(document,'visibilityState',{get:()=> 'visible'}));
+   await s.page.clock.install();
+   s.page.setDefaultTimeout(7000);
+   await s.page.goto(origin+'/?sync-test=1');
+   await navigate(s.page,'tutoria');
+   await s.page.getByRole('button',{name:'Atualizar tutoria'}).waitFor();
+  }
+  const draft=tutor.page.getByRole('textbox',{name:'Orientação e próxima prática'});
+  await draft.fill('Revisar o relatório de eventos.');
+  await pupil.page.getByRole('button',{name:'Compartilhar meu resumo com o tutor'}).click();
+  await pupil.page.getByText('Resumo compartilhado. O tutor já pode consultá-lo.').waitFor();
+  await tutor.page.clock.fastForward(20000);
+  assert.equal(await tutor.page.getByText('2 de 3 acertos · 1 erros').count(),0);
+  assert.equal(await draft.inputValue(),'Revisar o relatório de eventos.');
+  await draft.blur();
+  await tutor.page.clock.fastForward(20000);
+  await tutor.page.getByText('2 de 3 acertos · 1 erros').waitFor();
+  assert.equal(await draft.inputValue(),'Revisar o relatório de eventos.');
+  await tutor.page.getByRole('button',{name:'Enviar orientação'}).click();
+  await tutor.page.getByText('Orientação registrada e disponível para o aluno.').waitFor();
+  const guidance=pupil.page.getByText('Revisar o relatório de eventos.',{exact:true});
+  unavailable=true;
+  const failed=pupil.page.waitForResponse(r=>r.url().endsWith('/api/learning/me')&&r.status()===503);
+  await pupil.page.clock.fastForward(20000);
+  await failed;
+  assert(await pupil.page.getByRole('heading',{name:'Minha tutoria'}).isVisible());
+  assert.equal(await guidance.count(),0);
+  await navigate(pupil.page,'guia');
+  const beforeAway=checks;
+  unavailable=false;
+  await pupil.page.clock.fastForward(60000);
+  assert.equal(checks,beforeAway);
+  await navigate(pupil.page,'tutoria');
+  await pupil.page.clock.fastForward(20000);
+  await guidance.waitFor();
+  expired=true;
+  await pupil.page.clock.fastForward(20000);
+  await pupil.page.getByText('Sua sessão expirou. Entre com sua conta DP6 novamente.').waitFor();
+  assert.equal(await guidance.count(),0);
+  assert.deepEqual([...pupil.errors,...tutor.errors],[]);
+ }finally{await pupil.context.close();await tutor.context.close()}
+});
+
 test('assigned tutoring exam announces automatic delivery, submits only scores, and handles retry',async()=>{
  const demoId='bb5117c0-49d3-4bcc-a399-ccbf73fae15c';
  const s=await open({viewport:{width:400,height:780},tutoring:{
