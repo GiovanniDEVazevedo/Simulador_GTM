@@ -8,13 +8,59 @@
  const ymd=key=>typeof key==='string'?key.split('-').reverse().join('/'):'';
  const future=key=>new Date(Date.parse(key+'T00:00:00Z')+15*86400000).toISOString().slice(0,10);
  const topicTitle=topic=>topic==='todos'?'Temas variados':window.TagLabQuestionBank?.topics?.find(t=>t.id===topic)?.label||topic;
- async function loadExams(account){
-  pupilExams=null;tutorExams=null;
-  if(!data?.capabilities?.assignedExam)return;
-  const [own,team]=await Promise.allSettled([api('exams'),account.isTutor?api('tutor-exams'):Promise.resolve(null)]);
-  if(data?.user!==account)return;
-  if(own.status==='fulfilled')pupilExams=own.value;
-  if(team.status==='fulfilled')tutorExams=team.value;
+ const SYNC_INTERVAL_MS=20000;
+ let syncTimer=null,syncInFlight=false,foregroundLoads=0,requestVersion=0;
+ const visible=()=>document.querySelector('#tutoria')?.hidden===false&&document.visibilityState==='visible'&&navigator.onLine!==false;
+ function editing(){
+  const field=document.activeElement;
+  return field?.matches?.('textarea, select, input')&&root.contains(field);
+ }
+ async function readExams(next,previous=null){
+  if(!next.capabilities?.assignedExam)return [null,null];
+  const [own,team]=await Promise.allSettled([api('exams'),next.user.isTutor?api('tutor-exams'):Promise.resolve(null)]);
+  const sameUser=previous?.user.email===next.user.email&&previous.user.isTutor===next.user.isTutor;
+  const read=(result,fallback)=>result.status==='fulfilled'?result.value:
+   sameUser&&![401,403].includes(result.reason?.status)?fallback:null;
+  return [read(own,pupilExams),read(team,tutorExams)];
+ }
+ function applySnapshot(next,[own,team]){
+  if(data?.user.email!==next?.user.email)drafts.clear();
+  data=next;pupilExams=own;tutorExams=team;
+ }
+ function clearAccount(){
+  applySnapshot(null,[null,null]);
+ }
+ function scheduleSync(delay=SYNC_INTERVAL_MS){
+  if(syncTimer!==null)window.clearTimeout(syncTimer);
+  syncTimer=null;
+  if(!visible())return;
+  syncTimer=window.setTimeout(()=>{
+   syncTimer=null;
+   void syncTutoring();
+   scheduleSync();
+  },delay);
+ }
+ async function syncTutoring(){
+  if(!visible()||!data||busy||foregroundLoads||syncInFlight||editing())return;
+  syncInFlight=true;
+  const version=requestVersion,previous=data;
+  const current=()=>version===requestVersion&&!busy&&!foregroundLoads;
+  try{
+   const next=await api('me');
+   if(!current()||!visible()||editing())return;
+   const exams=await readExams(next,previous);
+   if(!current()||!visible()||editing())return;
+   if(JSON.stringify([next,...exams])===JSON.stringify([data,pupilExams,tutorExams]))return;
+   const restoreRefreshFocus=document.activeElement?.id==='tutoring-refresh';
+   applySnapshot(next,exams);
+   render();
+   if(restoreRefreshFocus)document.querySelector('#tutoring-refresh')?.focus();
+  }catch(e){
+   // Keep the last successful view on temporary failures. Never leave an expired session on screen.
+   if(current()&&e.status===401){
+    clearAccount();render();message('Sua sessão expirou. Entre com sua conta DP6 novamente.',true);
+   }
+  }finally{syncInFlight=false}
  }
  function examReport(item){
   const block=el('section',undefined,'tutoring-feedback');
@@ -148,8 +194,27 @@
   section.append(el('p','Sugestões para o tutor revisar. Nada é enviado automaticamente ao pupilo.','muted'));
   return section;
  }
- async function mutate(path,input,success){if(busy)return false;busy=true;render();try{await api(path,input);await load();message(success);return true}catch(e){message(e.message,true);if(e.status===401){data=null;render()}return false}finally{busy=false;render()}}
- async function load(){try{data=await api('me');await loadExams(data.user);render();message('Conta conectada. A tutoria é visível apenas às pessoas autorizadas.')}catch(e){data=null;render();message(e.status===401?'Entre com sua conta DP6 para ver seu tutor e compartilhar seu progresso.':e.message,e.status!==401)}}
+ async function mutate(path,input,success){
+  if(busy)return false;
+  busy=true;requestVersion++;render();
+  try{await api(path,input);await load();message(success);return true}
+  catch(e){if(e.status===401){clearAccount();render()}message(e.message,true);return false}
+  finally{busy=false;render()}
+ }
+ async function load(){
+  const version=++requestVersion;
+  foregroundLoads++;
+  try{
+   const next=await api('me'),exams=await readExams(next);
+   if(version!==requestVersion)return;
+   applySnapshot(next,exams);render();
+   message('Conta conectada. A tutoria é visível apenas às pessoas autorizadas.');
+  }catch(e){
+   if(version!==requestVersion)return;
+   clearAccount();render();
+   message(e.status===401?'Entre com sua conta DP6 para ver seu tutor e compartilhar seu progresso.':e.message,e.status!==401);
+  }finally{foregroundLoads--}
+ }
  function renderStudy(progress){
   const local=summary();
   progress.replaceChildren();
@@ -169,9 +234,16 @@
  }
  async function refresh(){
   if(busy)return;
-  busy=true;render();message('Atualizando a tutoria…');
-  try{data=await api('me');await loadExams(data.user);message('Tutoria atualizada.')}
-  catch(e){if(e.status===401)data=null;message(e.status===401?'Sua sessão expirou. Entre com sua conta DP6 novamente.':e.message,true)}
+  busy=true;const version=++requestVersion;render();message('Atualizando a tutoria…');
+  try{
+   const next=await api('me'),exams=await readExams(next,data);
+   if(version===requestVersion){applySnapshot(next,exams);message('Tutoria atualizada.')}
+  }catch(e){
+   if(version===requestVersion){
+    if(e.status===401)clearAccount();
+    message(e.status===401?'Sua sessão expirou. Entre com sua conta DP6 novamente.':e.message,true);
+   }
+  }
   finally{busy=false;render();document.querySelector('#tutoring-refresh')?.focus()}
  }
  function render(){
@@ -188,7 +260,13 @@
   profileDetails.append(el('strong',displayName),el('small',data.user.email));
   identity.append(avatar,profileDetails);
   profile.append(identity,el('span',data.user.isTutor?'Tutor DP6':'Aluno DP6','tutoring-badge'));
-  profile.append(button('Sair da conta',async()=>{try{await api('logout',{});data=null;render();message('Você saiu do TagLab. O login corporativo do Cloudflare pode continuar ativo.')}catch(e){data=null;render();message(e.message,true)}},true));
+  profile.append(button('Sair da conta',async()=>{
+   if(busy)return;
+   busy=true;requestVersion++;render();
+   try{await api('logout',{});message('Você saiu do TagLab. O login corporativo do Cloudflare pode continuar ativo.')}
+   catch(e){message(e.message,true)}
+   finally{clearAccount();busy=false;render()}
+  },true));
   const refreshButton=button('Atualizar tutoria',refresh,true);refreshButton.id='tutoring-refresh';profile.append(refreshButton);
   root.append(profile);
 
@@ -229,10 +307,14 @@
   root.append(feedback);
 
  }
- document.querySelector('#account-open')?.addEventListener('click',()=>{window.TagLab?.navigate('tutoria');load()});
+ document.querySelector('#account-open')?.addEventListener('click',()=>{window.TagLab?.navigate('tutoria');if(!busy)load()});
+ window.addEventListener?.('taglab:navigate',()=>scheduleSync(0));
+ window.addEventListener?.('online',()=>scheduleSync(0));
+ window.addEventListener?.('offline',()=>scheduleSync());
+ document.addEventListener?.('visibilitychange',()=>scheduleSync(0));
  window.addEventListener?.('taglab:content-ready',()=>{
   const progress=document.querySelector('#tutoring-study');
   if(data&&progress)renderStudy(progress);
  });
- render();load();
+ render();load();scheduleSync();
 })();
