@@ -247,3 +247,10 @@ input::placeholder, textarea::placeholder { color: var(--muted-soft); opacity: 1
   font-size: .8125rem;
   line-height: 1.5;
 }
+
+/* Preserve the table layout while making its headings easier to scan. */
+#guia th, #offline th {
+  font-size: .8125rem;
+  line-height: 1.5;
+  letter-spacing: .02em;
+}
