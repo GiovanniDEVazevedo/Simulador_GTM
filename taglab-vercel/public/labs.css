@@ -77,6 +77,7 @@ main > .tab:not([hidden]) { animation:taglab-tab-in 170ms ease-out; }
 }
 
 /* Keep tutoring visible below the scrollable category list. */
+#site-navigation .side-bottom { display:block; padding:10px 0 0; }
 #site-navigation .side-bottom .side-tutoring { display:block; margin:0 0 8px; overflow:visible; }
 #site-navigation .side-tutoring #account-open {
   width:100%; min-height:44px; margin:0; padding:10px 12px; border:1px solid #665735;
