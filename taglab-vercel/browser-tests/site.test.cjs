@@ -135,7 +135,7 @@ test('API virtual clock, gateway diagnosis and tutor export retain simulation an
 });
 test('mobile dark layout and menu controls are usable without horizontal overflow',async()=>{
  const s=await open({viewport:{width:390,height:844}});try{
-  await s.page.locator('#toggle-navigation').click();assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'true');await s.page.locator('nav button[data-tab="missoes"]').click();assert(await s.page.locator('#missoes').isVisible());assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'false');await s.page.locator('#toggle-monitor').click();await s.page.locator('#toggle-theme').click();
+  await s.page.locator('#toggle-navigation').click();assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'true');await s.page.locator('[data-category="estudo"] summary').click();await s.page.locator('nav button[data-tab="missoes"]').click();assert(await s.page.locator('#missoes').isVisible());assert.equal(await s.page.locator('#toggle-navigation').getAttribute('aria-expanded'),'false');await s.page.locator('#toggle-monitor').click();await s.page.locator('#toggle-theme').click();
   for(const tab of ['missoes','pratica','cenarios','tutoria']){await navigate(s.page,tab);const overflow=await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert.equal(overflow,false,tab)}
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
@@ -231,10 +231,40 @@ test('navigation button moves, restores focus and respects reduced motion',async
    assert.equal(await sidebar.evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
    await toggle.click();
    assert.equal(await parent(),'navigation-close-slot');
+   await sidebar.getByText('Estudo e exercícios',{exact:true}).focus();
+   await s.page.keyboard.press('Enter');
    await sidebar.getByRole('button',{name:/Missões de aprendizagem/}).click();
    assert.equal(await sidebar.locator('button[data-tab="missoes"]').getAttribute('aria-current'),'page');
    assert.equal(await parent(),mobile?'navigation-open-slot':'navigation-close-slot');
    assert(await s.page.locator('#missoes').isVisible());
+   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+   assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close()}
+ }
+});
+
+test('sidebar categories keep shortcuts, selection and study routes usable',async()=>{
+ for(const viewport of [{width:1440,height:900},{width:320,height:620}]){
+  const s=await open({viewport});
+  try{
+   const sidebar=s.page.locator('#site-navigation'), env=sidebar.locator('[data-category="ambientes"]'),
+    study=sidebar.locator('[data-category="estudo"]'), config=sidebar.locator('[data-category="configuracao"]');
+   if(viewport.width<1000)await s.page.locator('#toggle-navigation').click();
+   assert.equal(await sidebar.locator('nav button[data-tab]').count(),13);
+   assert(await env.locator('[data-tab="loja"]').isVisible());
+   assert.equal(await study.locator('[data-tab="exercicios"]').isVisible(),false);
+   assert.equal(await config.locator('[data-tab="guia"]').isVisible(),false);
+   const control=study.locator('summary');
+   await control.focus();await s.page.keyboard.press('Space');
+   assert(await study.locator('[data-tab="exercicios"]').isVisible());
+   await study.getByRole('button',{name:/Banco de questões e simulados/}).click();
+   assert(await s.page.locator('#exercicios').isVisible());
+   assert(await s.page.locator('#learning-view-session').isVisible());
+   assert.equal(await study.locator('[data-tab="exercicios"]').getAttribute('aria-current'),'page');
+   await navigate(s.page,'guia');
+   assert(await config.evaluate(el=>el.open));
+   assert.equal(await config.locator('[data-tab="guia"]').getAttribute('aria-current'),'page');
+   assert.equal(await sidebar.locator('nav button').last().getAttribute('id'),'account-open');
    assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
    assert.deepEqual(s.errors,[]);
   }finally{await s.context.close()}
