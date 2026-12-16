@@ -1,5 +1,13 @@
 # Login DP6 e acompanhamento por tutor
 
+O resumo é recalculado no clique de compartilhar. Ao voltar de um simulado, apenas a parte local é atualizada, preservando sessão e rascunhos de orientação. A consulta automática continua a cada 20 segundos enquanto Minha Tutoria está visível e online, e ao recuperar o foco; ela não substitui o formulário durante a digitação.
+
+O painel do tutor mostra percentual e amostra (`acertos/questões`) junto da rosquinha e das barras. Zero acertos com amostra é um resultado válido. Um tema fora da amostra aparece como **Não avaliado neste envio**, sem zero ou barra inventados; um resumo legado/incompleto sem detalhamento aparece como ausência, sem percentual. A janela voluntária usa somente os simulados disponíveis no histórico local de até 30 tentativas, dentro dos 15 dias: não é um histórico central completo de todos os dispositivos.
+
+Resultados das provas solicitadas têm cartão próprio, a partir de `learning_exam_requests.result`, com os mesmos gráficos e amostras para o tutor vinculado. Esses resultados não sobrescrevem o resumo voluntário nem entram novamente em sua janela de 15 dias. As sugestões continuam restritas ao tutor, que decide se envia uma orientação. O aviso antes da prova, o envio automático ao concluir e o recibo idempotente são preservados.
+
+Esta correção não precisa de outra migração ou de alteração no Control. A prova continua indisponível quando a API não anuncia `capabilities.assignedExam`, dependente da tabela da migração `0004`. Nenhuma migração remota é executada pelo frontend ou pelos testes.
+
 O TagLab mantém os laboratórios públicos e acrescenta login opcional em **Minha tutoria · DP6**. A conta permite consultar o tutor, compartilhar um resumo de estudo e receber orientações. Tutores veem apenas seus alunos atribuídos. A administração dos vínculos fica no TagLab Control.
 
 ## Ativação

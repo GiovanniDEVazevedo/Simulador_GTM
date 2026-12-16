@@ -62,15 +62,19 @@
    }
   }finally{syncInFlight=false}
  }
- function examReport(item){
-  const block=el('section',undefined,'tutoring-feedback');
+ function examReport(item,{asTutor=false}={}){
+  const block=el('section',undefined,'tutoring-feedback tutoring-assigned-exam');
+  block.setAttribute('data-exam-id',item.id);
   block.append(el('strong',topicTitle(item.topic)+' · '+item.questionCount+' questões'),el('p','Dia combinado: '+ymd(item.dueOn)+(item.submittedAt?' · Resultado recebido':' · Aguardando resultado'),'muted'));
   if(!item.result)return block;
-  const list=el('ul'),best=[...item.result].sort((a,b)=>b.correct-a.correct)[0],
-    needs=[...item.result].sort((a,b)=>(b.total-b.correct)-(a.total-a.correct))[0];
+  const result=validatedTopics(item.result);
+  if(!result){block.append(el('p','Resultado por tema indisponível. Nenhum percentual foi calculado.','muted'));return block;}
+  if(asTutor)block.append(renderExam({examTopics:item.result},{title:'Resultado da prova solicitada'}));
+  const list=el('ul'),best=[...result].sort((a,b)=>b.correct-a.correct)[0],
+    needs=[...result].sort((a,b)=>(b.total-b.correct)-(a.total-a.correct))[0];
   const emphasis=[best?.correct?'Mais acertos: '+topicTitle(best.topic):'',needs&&needs.total-needs.correct?'Mais erros: '+topicTitle(needs.topic):''].filter(Boolean);
   if(emphasis.length)block.append(el('p',emphasis.join(' · ')));
-  for(const r of item.result){
+  for(const r of result){
     const base=item.baseline?.find(t=>t.topic===r.topic);
     const comparison=base&&base.total>=3&&r.total>=3?' · antes: '+base.correct+'/'+base.total+' ('+Math.round(100*base.correct/base.total)+'%)':' · sem amostra suficiente para comparar';
     list.append(el('li',topicTitle(r.topic)+': '+r.correct+'/'+r.total+' acertos ('+Math.round(100*r.correct/r.total)+'%)'+comparison));
@@ -79,9 +83,9 @@
   return block;
  }
  function renderTutorExams(card,p){
-  if(!tutorExams)return;
+  if(!data?.capabilities?.assignedExam||!tutorExams)return;
   const items=tutorExams.items.filter(item=>item.learnerEmail===p.email);
-  for(const item of items)card.append(examReport(item));
+  for(const item of items)card.append(examReport(item,{asTutor:true}));
   if(items.some(item=>!item.submittedAt))return;
   const form=el('form'),topic=el('select'),count=el('select'),due=el('input');
   due.type='date';due.required=true;due.min=tutorExams.today;due.value=future(tutorExams.today);
@@ -93,7 +97,7 @@
   card.append(form);
  }
  function renderPupilExams(){
-  if(!pupilExams?.items.length)return;
+  if(!data?.capabilities?.assignedExam||!pupilExams?.items.length)return;
   const section=el('section',undefined,'tutoring-card');
   section.append(el('h4','Provas solicitadas pelo tutor'));
   for(const item of pupilExams.items){
@@ -152,17 +156,26 @@
   block.append(el('strong','Próximo alinhamento'),el('p','A partir de '+shortDate(suggested)+', combine com o pupilo um horário para revisar a prática. Nenhuma reunião foi marcada.'));
   return block;
  }
- function renderExam(payload){
-  const windowReport=payload?.examWindow;
-  const raw=windowReport?.topics??payload?.examTopics;
+ function validatedTopics(raw){
   if(!Array.isArray(raw)||!raw.length||raw.length>40)return null;
   const topics=raw.filter(r=>r&&typeof r.topic==='string'&&/^[a-z][a-z0-9-]{0,39}$/.test(r.topic)&&Number.isInteger(r.total)&&r.total>0&&r.total<=300000&&Number.isInteger(r.correct)&&r.correct>=0&&r.correct<=r.total)
-   .map(r=>({...r,wrong:r.total-r.correct,label:window.TagLabQuestionBank?.topics?.find(t=>t.id===r.topic)?.label||r.topic}));
-  if(topics.length!==raw.length||new Set(topics.map(t=>t.topic)).size!==topics.length)return null;
-  const total=topics.reduce((n,t)=>n+t.total,0),correct=topics.reduce((n,t)=>n+t.correct,0),rate=correct/total;
+   .map(r=>({...r,wrong:r.total-r.correct,label:topicTitle(r.topic)}));
+  return topics.length===raw.length&&new Set(topics.map(t=>t.topic)).size===topics.length?topics:null;
+ }
+ function renderExam(payload,{title}={}){
+  if(!payload)return null;
+  const windowReport=payload?.examWindow;
+  const raw=windowReport?.topics??payload?.examTopics;
   const section=el('section',undefined,'tutoring-exam');
-  section.append(el('h6',windowReport?'Desempenho nos últimos 15 dias':'Último simulado compartilhado'));
+  section.append(el('h6',title||(windowReport?'Desempenho nos últimos 15 dias':'Último simulado compartilhado')));
   if(windowReport) section.append(el('p',shortDate(windowReport.start)+' a '+shortDate(windowReport.end)+' · cada questão tem o mesmo peso.','muted'));
+  const topics=validatedTopics(raw);
+  if(!topics){
+   const absence=windowReport&&Array.isArray(raw)&&!raw.length?'Sem questões avaliadas no período deste detalhamento.':raw===undefined?'Detalhamento por tema não recebido: resumo legado ou incompleto.':'O detalhamento por tema recebido está ausente ou inválido.';
+   section.append(el('p',absence+' Ausência de dados não significa zero acertos.','tutoring-exam-absence'));
+   return section;
+  }
+  const total=topics.reduce((n,t)=>n+t.total,0),correct=topics.reduce((n,t)=>n+t.correct,0),rate=correct/total;
   const chart=el('div',undefined,'tutoring-exam-overall'),ring=el('div',undefined,'tutoring-exam-ring');
   ring.title='Gráfico de acertos e erros';
   ring.setAttribute('aria-hidden','true');
@@ -180,8 +193,14 @@
   const rows=el('ul',undefined,'tutoring-exam-bars');
   for(const t of topics){
    const row=el('li'),meter=el('meter');meter.max=t.total;meter.value=t.correct;
-   meter.setAttribute('aria-label',t.label+': '+t.correct+' de '+t.total+' acertos');
-   row.append(el('span',t.label+' · '+t.correct+' de '+t.total),meter);rows.append(row);
+   const sample=Math.round(100*t.correct/t.total)+'% · '+t.correct+'/'+t.total+' acertos';
+   meter.setAttribute('aria-label',t.label+': '+sample);
+   row.append(el('span',t.label+' · '+sample),meter);rows.append(row);
+  }
+  for(const t of window.TagLabQuestionBank?.topics||[]){
+   if(topics.some(row=>row.topic===t.id))continue;
+   const row=el('li',undefined,'tutoring-exam-unassessed');
+   row.append(el('span',t.label),el('span','Não avaliado neste envio · sem questões','muted'));rows.append(row);
   }
   section.append(rows,el('p','Sugestões de conteúdo','tutoring-exam-label'));
   const priorities=topics.filter(t=>t.wrong>0&&Object.hasOwn(nextPractice,t.topic))
@@ -226,11 +245,19 @@
       cell.append(el('dt',label),el('dd',String(n)));stats.append(cell);
     }
     progress.append(stats);
-    progress.append(button('Compartilhar meu resumo com o tutor',()=>mutate('progress',local,'Resumo compartilhado. O tutor já pode consultá-lo.')));
+    progress.append(button('Compartilhar meu resumo com o tutor',()=>{
+      const current=summary();
+      if(!current){message('Aguarde o conteúdo de estudo terminar de carregar.',true);return;}
+      return mutate('progress',current,'Resumo compartilhado. O tutor já pode consultá-lo.');
+    }));
   }else progress.append(el('p','O resumo aparece quando o conteúdo de estudo terminar de carregar.','tutoring-empty'));
   progress.append(el('p','Compartilhe apenas o progresso que você realizou neste navegador. Enviamos somente contagens do questionário, das atividades e, quando disponível, de acertos por tema nos simulados dos últimos 15 dias. Respostas individuais e payloads ficam no navegador.','muted'));
   progress.append(el('p','Autoavaliação de estudo. Os resultados são editáveis no navegador e não comprovam domínio ou recebimento de eventos nas ferramentas Google.','muted'));
 
+ }
+ function refreshLocalStudy(){
+  const progress=document.querySelector('#tutoring-study');
+  if(data&&progress&&document.querySelector('#tutoria')?.hidden===false)renderStudy(progress);
  }
  async function refresh(){
   if(busy)return;
@@ -308,7 +335,8 @@
 
  }
  document.querySelector('#account-open')?.addEventListener('click',()=>{window.TagLab?.navigate('tutoria');if(!busy)load()});
- window.addEventListener?.('taglab:navigate',()=>scheduleSync(0));
+ window.addEventListener?.('taglab:navigate',()=>{refreshLocalStudy();scheduleSync(0)});
+ window.addEventListener?.('focus',()=>scheduleSync(0));
  window.addEventListener?.('online',()=>scheduleSync(0));
  window.addEventListener?.('offline',()=>scheduleSync());
  document.addEventListener?.('visibilitychange',()=>scheduleSync(0));
