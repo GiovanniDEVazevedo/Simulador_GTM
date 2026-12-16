@@ -303,9 +303,22 @@ test('shared exam gives the tutor a chart and concrete recommendations without e
    await navigate(s.page,'tutoria');
    await s.page.getByText('Pessoa fictícia',{exact:true}).waitFor();
    if(isTutor){
-    await s.page.getByText('3 de 5 acertos · 2 erros',{exact:true}).waitFor();
+    await s.page.getByText('60% · 3 de 5 acertos · 2 erros',{exact:true}).waitFor();
     assert.equal(await s.page.locator('.tutoring-exam-ring svg').count(),1);
     assert.equal(await s.page.locator('.tutoring-exam-bars meter').count(),2);
+    const details=s.page.locator('.tutoring-exam-details'), disclosure=details.locator('summary');
+    assert.equal(await disclosure.innerText(),'Acertos por tema');
+    assert.equal(await details.locator('meter').first().isVisible(),false);
+    assert(await s.page.locator('.tutoring-exam-suggestions').isVisible());
+    assert(await s.page.locator('.tutoring-exam-ring').evaluate(node=>node.getBoundingClientRect().width>=96));
+    await disclosure.focus();await s.page.keyboard.press('Enter');
+    assert(await details.locator('meter').first().isVisible());
+    await s.page.getByRole('button',{name:'Atualizar tutoria'}).click();
+    await s.page.getByText('Tutoria atualizada.').waitFor();
+    assert(await details.locator('meter').first().isVisible());
+    await disclosure.focus();await s.page.keyboard.press('Space');
+    assert.equal(await details.locator('meter').first().isVisible(),false);
+    assert(await s.page.locator('.tutoring-exam-suggestions').isVisible());
     assert.match(await text(s.page,'.tutoring-exam-recommendations'),/revogação de consentimento/);
     assert.doesNotMatch(await text(s.page,'.tutoring-exam-recommendations'),/GA4/);
     assert(await s.page.getByRole('button',{name:'Enviar orientação'}).isVisible());
@@ -411,6 +424,7 @@ test('tutoring sync shares results and guidance across open sessions without los
   await tutor.page.clock.fastForward(20000);
   await tutor.page.getByText('2 de 10 acertos · 8 erros').waitFor();
   assert.equal(await draft.inputValue(),'Revisar o relatório de eventos.');
+  await tutor.page.locator('.tutoring-exam-details summary').click();
   assert.match(await text(tutor.page,'.tutoring-exam-bars'),/20% · 2\/10 acertos/);
   assert.equal(await pupil.page.locator('.tutoring-exam-recommendations').count(),0);
   await tutor.page.getByRole('button',{name:'Enviar orientação'}).click();
@@ -482,6 +496,7 @@ test('zero, unassessed topics and legacy absence are distinct in the tutor chart
   const s=await open({viewport:{width:320,height:680},tutoring:{user:{name:'Tutor fictício',email:'tutor@dp6.com.br',isTutor:true},tutor:null,feedback:[],progress:null,mentees:[{name:'Pupilo fictício',email:'pupilo@dp6.com.br',summary:sample.summary}]}});
   try{
    await navigate(s.page,'tutoria');await s.page.getByRole('heading',{name:'Meus alunos'}).waitFor();
+   if(sample.meters)await s.page.locator('.tutoring-exam-details summary').click();
    assert.match(await text(s.page,'.tutoring-exam'),sample.expected);
    assert.equal(await s.page.locator('.tutoring-exam-bars meter').count(),sample.meters);
    assert.equal(await s.page.locator('.tutoring-exam-ring svg').count(),sample.rings);
@@ -527,9 +542,13 @@ test('assigned result has its own tutor chart and single automatic delivery with
   await tutor.page.clock.fastForward(20000);
   const tutorCard=tutor.page.locator('.tutoring-assigned-exam[data-exam-id="'+id+'"]');
   await tutorCard.getByText('Resultado da prova solicitada').waitFor();
-  assert.match(await tutorCard.innerText(),/0 de 3 acertos · 3 erros/);assert.match(await tutorCard.innerText(),/0% · 0\/3 acertos/);
+  assert.match(await tutorCard.innerText(),/0 de 3 acertos · 3 erros/);
+  assert.equal(await tutorCard.locator('meter').isVisible(),false);
+  await tutorCard.locator('.tutoring-exam-details summary').click();
+  assert.match(await tutorCard.innerText(),/0% · 0\/3 acertos/);
   assert.equal(await tutorCard.locator('.tutoring-exam-ring svg').count(),1);assert.equal(await tutorCard.locator('.tutoring-exam-bars meter').count(),1);
   const voluntaryChart=tutor.page.locator('.tutoring-team > article > .tutoring-exam');
+  await voluntaryChart.locator('.tutoring-exam-details summary').click();
   assert.match(await voluntaryChart.innerText(),/40% · 2\/5 acertos/);assert.deepEqual(voluntary,original);assert.equal(progressPosts,0);
   const receipt=await pupil.page.evaluate(async body=>{const r=await fetch('/api/learning/submit-exam',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}},posts[0]);
   assert.equal(receipt.status,200);assert.deepEqual(posts[1],posts[0]);assert.equal(storedResults,1);
