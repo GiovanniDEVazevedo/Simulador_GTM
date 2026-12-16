@@ -50,3 +50,29 @@ main > .tab:not([hidden]) { animation:taglab-tab-in 170ms ease-out; }
   body.navigation-ready #site-navigation, body.navigation-ready .navigation-scrim, body.navigation-ready .shell { transition:none !important; }
   main > .tab:not([hidden]) { animation:none; }
 }
+
+/* Keep the page links in compact, keyboard-accessible category cards. */
+#site-navigation nav { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+#site-navigation .nav-category {
+  min-width:0; border:1px solid #665735; border-radius:10px; background:#242320;
+}
+#site-navigation .nav-category summary {
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  min-height:44px; padding:8px 10px; color:#f3f1eb; font-size:.8125rem;
+  font-weight:680; line-height:1.35; cursor:pointer; list-style:none;
+}
+#site-navigation .nav-category summary::-webkit-details-marker { display:none; }
+#site-navigation .nav-category summary::after {
+  content:""; width:7px; height:7px; flex:none; margin-right:3px;
+  border-right:2px solid #f1c35f; border-bottom:2px solid #f1c35f; transform:rotate(-45deg);
+}
+#site-navigation .nav-category[open] summary::after { transform:rotate(45deg); }
+#site-navigation .nav-category summary:hover { background:#39342b; border-radius:9px; }
+#site-navigation .nav-category summary:focus-visible { outline:2px solid var(--dp6-amber); outline-offset:-3px; border-radius:9px; }
+#site-navigation .nav-category:has([aria-current="page"]) summary { color:#ffd275; }
+#site-navigation .nav-category-items { display:grid; gap:2px; padding:0 5px 5px; }
+#site-navigation .nav-category-items button { width:100%; min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+@media (forced-colors: active) {
+  #site-navigation .nav-category summary::after { border-color:ButtonText; }
+  #site-navigation .nav-category summary:focus-visible { outline-color:Highlight; }
+}
