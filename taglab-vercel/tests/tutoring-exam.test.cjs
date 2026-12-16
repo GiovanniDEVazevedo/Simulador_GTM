@@ -26,3 +26,13 @@ test('weighted study report includes 15 São Paulo calendar days and skips revie
   {day:'2026-12-15',topics:[['gtm',8,10]]},
  ]);
 });
+
+test('assigned exam history stays separate from voluntary simulations and never doubles their totals',()=>{
+ const state=core.hydrate(null),questions=core.questions.filter(q=>q.topic==='consent').slice(0,3),ids=questions.map(q=>q.id),answers=Object.fromEntries(questions.map(q=>[q.id,q.correct]));
+ state.session={kind:'simulado'};core.recordResult(state,core.grade(answers,[ids[0]]),'2026-12-16T12:00:00Z');
+ const voluntary=structuredClone(state.history[0]);
+ state.session={kind:'prova-tutor',examId:'bb5117c0-49d3-4bcc-a399-ccbf73fae15c'};core.recordResult(state,core.grade(answers,ids),'2026-12-16T13:00:00Z');
+ const hydrated=core.hydrate(JSON.parse(JSON.stringify(state)));
+ assert.deepEqual(hydrated.history[0].examTopics,[]);assert.deepEqual(hydrated.history[1],voluntary);
+ assert.deepEqual(core.recentExamDays(hydrated.history,new Date('2026-12-16T15:00:00Z')),[{day:'2026-12-16',topics:[['consent',1,1]]}]);
+});

@@ -8,7 +8,7 @@ before(async()=>{
  console.log('Browser validation:',browser.version());
 });
 after(async()=>{if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve))});
-async function open({mode='layer',blocked='',viewport={width:1440,height:1000},corrupt=false,remote='',tutoring=null}={}){
+async function open({mode='layer',blocked='',viewport={width:1440,height:1000},corrupt=false,remote='',tutoring=null,apiHandler=null,foreground=false,clock=false}={}){
  const context=await browser.newContext({viewport}),page=await context.newPage(),errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));
  await context.route('**/*',route=>{const url=route.request().url();
@@ -20,6 +20,9 @@ async function open({mode='layer',blocked='',viewport={width:1440,height:1000},c
   }
   if(tutoring&&url===origin+'/api/learning/me')return route.fulfill({json:tutoring});
   if(url.startsWith(origin))return route.continue();external.push(url);return route.fulfill({status:200,contentType:'application/javascript',body:''})});
+ if(apiHandler)await context.route('**/api/learning/**',apiHandler);
+ if(foreground)await context.addInitScript(()=>Object.defineProperty(document,'visibilityState',{get:()=> 'visible'}));
+ if(clock)await page.clock.install({time:new Date('2026-12-16T15:00:00Z')});
  await context.addInitScript(({mode,blocked,corrupt})=>{
   localStorage.setItem('taglab_config',corrupt?'{':JSON.stringify({mode,gtm:'GTM-KW59VB3X',ga:'G-K3P3QWNJ38',gateway:'',debug:true}));
   if(blocked==='get')Object.defineProperty(window,'localStorage',{get(){throw new DOMException('blocked','SecurityError')}});
@@ -37,6 +40,32 @@ async function open({mode='layer',blocked='',viewport={width:1440,height:1000},c
 }
 const navigate=(page,tab)=>page.evaluate(tab=>window.TagLab.navigate(tab),tab);
 const text=(page,selector)=>page.locator(selector).innerText();
+// The API double derives its response only from the actual posted body.
+// No test adds topic counts that the pupil did not send.
+function publishedSummary(payload){
+ const {examDays,...base}=structuredClone(payload);
+ if(!examDays)return base;
+ const counts=new Map();
+ for(const day of examDays)for(const [topic,correct,total] of day.topics){const row=counts.get(topic)||{topic,correct:0,total:0};row.correct+=correct;row.total+=total;counts.set(topic,row)}
+ const end=examDays.at(-1).day,start=new Date(Date.parse(end+'T00:00:00Z')-14*86400000).toISOString().slice(0,10);
+ return {...base,examWindow:{start,end,topics:[...counts.values()]}};
+}
+async function answerCurrent(page,correct){
+ const choice=await page.evaluate(correct=>{const id=document.querySelector('#learning-questions fieldset').id.slice('question-'.length),q=TagLabLearning.questions.find(q=>q.id===id);return correct?q.correct:(q.correct+1)%q.options.length},correct);
+ await page.locator('#learning-session-container .quiz-option input[type=radio]').nth(choice).check();
+}
+async function completeSimulation(page){
+ await page.waitForFunction(()=>window.TagLabLearning&&typeof document.querySelector('#learning-start').onclick==='function');
+ await navigate(page,'exercicios');
+ await page.locator('#learning-view-bank').click();
+ await page.selectOption('#learning-topic','consent');
+ await page.locator('#learning-view-session').click();
+ await page.selectOption('#learning-size','10');
+ await page.locator('#learning-start').click();
+ for(let i=0;i<10;i++){await answerCurrent(page,i<2);if(i<9)await page.locator('#learning-question-next').click()}
+ await page.locator('#learning-grade').click();
+ await page.getByText(/Correção concluída: 2 de 10/).waitFor();
+}
 test('full application boots with blocked storage and every tab remains usable',async()=>{
  for(const blocked of ['get','set']){const s=await open({blocked});try{
   for(const tab of ['loja','interacoes','upd','offline','exercicios','desafios','missoes','pratica','cenarios','tutoria','consentimento','config','guia']){await navigate(s.page,tab);assert(await s.page.locator('#'+tab).isVisible(),tab)}
@@ -301,20 +330,20 @@ test('tutoring sync shares results and guidance across open sessions without los
  const pupilEmail='pupilo@dp6.com.br', tutorEmail='tutor@dp6.com.br';
  const pupilUser={name:'Pupilo do teste',email:pupilEmail,isTutor:false};
  const tutorUser={name:'Tutor do teste',email:tutorEmail,isTutor:true};
- let summary=null,feedback=[],checks=0,unavailable=false,expired=false;
+ let summary=null,postedSummary=null,feedback=[],checks=0,unavailable=false,expired=false;
  const pupil=await open(), tutor=await open();
  try{
   await pupil.context.route('**/api/learning/**',route=>{
    const op=route.request().url().split('/').at(-1);
    if(op==='progress'){
-    summary={...route.request().postDataJSON(),examTopics:[{topic:'ga4',correct:2,total:3}]};
+    postedSummary=route.request().postDataJSON();summary=publishedSummary(postedSummary);
     return route.fulfill({json:{ok:true}});
    }
    if(op==='me'){
     checks++;
     if(expired)return route.fulfill({status:401,json:{error:'Sessão expirada'}});
     if(unavailable)return route.fulfill({status:503,json:{error:'Indisponível'}});
-    return route.fulfill({json:{user:pupilUser,tutor:tutorUser,feedback,mentees:[],progress:summary?{summary}:null}});
+    return route.fulfill({json:{user:pupilUser,tutor:tutorUser,capabilities:{examWindowSummary:true},feedback,mentees:[],progress:summary?{summary}:null}});
    }
    return route.continue();
   });
@@ -324,7 +353,7 @@ test('tutoring sync shares results and guidance across open sessions without los
     feedback=[{created_at:'2026-12-15T15:00:00Z',tutor_email:tutorEmail,message:route.request().postDataJSON().message}];
     return route.fulfill({json:{ok:true}});
    }
-   if(op==='me')return route.fulfill({json:{user:tutorUser,tutor:null,feedback:[],progress:null,mentees:[{...pupilUser,summary}]}});
+   if(op==='me')return route.fulfill({json:{user:tutorUser,tutor:null,capabilities:{examWindowSummary:true},feedback:[],progress:null,mentees:[{...pupilUser,summary}]}});
    return route.continue();
   });
   // Use a foreground-state mock so both independent sessions can be exercised headlessly.
@@ -338,15 +367,22 @@ test('tutoring sync shares results and guidance across open sessions without los
   }
   const draft=tutor.page.getByRole('textbox',{name:'Orientação e próxima prática'});
   await draft.fill('Revisar o relatório de eventos.');
+  await completeSimulation(pupil.page);
+  await pupil.page.locator('#site-navigation [data-tab="tutoria"]').click();
   await pupil.page.getByRole('button',{name:'Compartilhar meu resumo com o tutor'}).click();
   await pupil.page.getByText('Resumo compartilhado. O tutor já pode consultá-lo.').waitFor();
+  assert.deepEqual(Object.keys(postedSummary).sort(),['answered','attempts','bankVersion','correct','examDays','tasksCompleted'].sort());
+  assert.deepEqual(postedSummary.examDays.flatMap(day=>day.topics),[['consent',2,10]]);
+  assert.equal(postedSummary.answered,10);assert.equal(postedSummary.correct,2);
   await tutor.page.clock.fastForward(20000);
-  assert.equal(await tutor.page.getByText('2 de 3 acertos · 1 erros').count(),0);
+  assert.equal(await tutor.page.getByText('2 de 10 acertos · 8 erros').count(),0);
   assert.equal(await draft.inputValue(),'Revisar o relatório de eventos.');
   await draft.blur();
   await tutor.page.clock.fastForward(20000);
-  await tutor.page.getByText('2 de 3 acertos · 1 erros').waitFor();
+  await tutor.page.getByText('2 de 10 acertos · 8 erros').waitFor();
   assert.equal(await draft.inputValue(),'Revisar o relatório de eventos.');
+  assert.match(await text(tutor.page,'.tutoring-exam-bars'),/20% · 2\/10 acertos/);
+  assert.equal(await pupil.page.locator('.tutoring-exam-recommendations').count(),0);
   await tutor.page.getByRole('button',{name:'Enviar orientação'}).click();
   await tutor.page.getByText('Orientação registrada e disponível para o aluno.').waitFor();
   const guidance=pupil.page.getByText('Revisar o relatório de eventos.',{exact:true});
@@ -404,4 +440,84 @@ test('assigned tutoring exam announces automatic delivery, submits only scores, 
   assert.equal(submits[0].topics[0].total,3);
   assert.deepEqual(s.errors,[]);
  }finally{await s.context.close()}
+});
+
+test('zero, unassessed topics and legacy absence are distinct in the tutor charts',async()=>{
+ const cases=[
+  {summary:{examWindow:{start:'2026-12-02',end:'2026-12-16',topics:[{topic:'consent',correct:0,total:3}]}},expected:/0% · 0\/3 acertos/,meters:1,rings:1},
+  {summary:{answered:3,attempts:3,correct:1,tasksCompleted:0},expected:/resumo legado ou incompleto/,meters:0,rings:0},
+  {summary:{examWindow:{start:'2026-12-02',end:'2026-12-16',topics:[]}},expected:/Sem questões avaliadas/,meters:0,rings:0},
+ ];
+ for(const sample of cases){
+  const s=await open({viewport:{width:320,height:680},tutoring:{user:{name:'Tutor fictício',email:'tutor@dp6.com.br',isTutor:true},tutor:null,feedback:[],progress:null,mentees:[{name:'Pupilo fictício',email:'pupilo@dp6.com.br',summary:sample.summary}]}});
+  try{
+   await navigate(s.page,'tutoria');await s.page.getByRole('heading',{name:'Meus alunos'}).waitFor();
+   assert.match(await text(s.page,'.tutoring-exam'),sample.expected);
+   assert.equal(await s.page.locator('.tutoring-exam-bars meter').count(),sample.meters);
+   assert.equal(await s.page.locator('.tutoring-exam-ring svg').count(),sample.rings);
+   if(sample.meters){const absent=s.page.locator('.tutoring-exam-unassessed');assert(await absent.count()>0);assert.equal(await absent.locator('meter').count(),0);assert.doesNotMatch((await absent.allTextContents()).join(' '),/0%/)}
+   else assert.doesNotMatch(await text(s.page,'.tutoring-exam'),/0%/);
+   assert.equal(await s.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);assert.deepEqual(s.errors,[]);
+  }finally{await s.context.close()}
+ }
+});
+
+test('assigned result has its own tutor chart and single automatic delivery without changing the voluntary report',async()=>{
+ const id='bb5117c0-49d3-4bcc-a399-ccbf73fae15c',pupilEmail='assigned-pupil@dp6.com.br';
+ const pupilUser={name:'Pupilo fictício da prova',email:pupilEmail,isTutor:false},tutorUser={name:'Tutor fictício da prova',email:'assigned-tutor@dp6.com.br',isTutor:true};
+ const voluntary=publishedSummary({bankVersion:'3',answered:5,attempts:5,correct:2,tasksCompleted:0,examDays:[{day:'2026-12-16',topics:[['ga4',2,5]]}]});
+ const original=structuredClone(voluntary),posts=[];let saved=null,storedResults=0,progressPosts=0;
+ const request={id,topic:'consent',questionCount:3,dueOn:'2026-12-16',baseline:null};
+ const handler=role=>route=>{
+  const op=route.request().url().split('/').at(-1),result=saved?{result:saved.topics,submittedAt:'2026-12-16T15:00:00Z'}:{result:null,submittedAt:null};
+  if(op==='me')return route.fulfill({json:{user:role==='pupil'?pupilUser:role==='tutor'?tutorUser:{name:'Outro tutor fictício',email:'outside@dp6.com.br',isTutor:true},tutor:role==='pupil'?tutorUser:null,feedback:[],capabilities:{assignedExam:true,examWindowSummary:true},progress:role==='pupil'?{summary:voluntary}:null,mentees:role==='tutor'?[{...pupilUser,summary:voluntary}]:[]}});
+  if(op==='exams')return route.fulfill({json:{today:'2026-12-16',items:role==='pupil'?[{...request,...result}]:[]}});
+  if(op==='tutor-exams')return route.fulfill({json:{today:'2026-12-16',items:role==='tutor'?[{...request,...result,learnerEmail:pupilEmail}]:[]}});
+  if(op==='progress'){progressPosts++;return route.fulfill({status:400,json:{error:'A prova não deve enviar o resumo voluntário.'}})}
+  if(op==='submit-exam'){
+   const body=route.request().postDataJSON();posts.push(body);
+   if(role!=='pupil'||body.id!==id)return route.fulfill({status:404,json:{error:'Prova indisponível'}});
+   if(!saved){saved=structuredClone(body);storedResults++}
+   return route.fulfill({json:{submittedAt:'2026-12-16T15:00:00Z'}});
+  }
+  return route.fulfill({status:404,json:{error:'Endpoint não encontrado.'}});
+ };
+ const pupil=await open({apiHandler:handler('pupil'),foreground:true,clock:true}),tutor=await open({apiHandler:handler('tutor'),foreground:true,clock:true}),outsider=await open({apiHandler:handler('outsider'),foreground:true,clock:true});
+ try{
+  for(const s of [pupil,tutor,outsider])await navigate(s.page,'tutoria');
+  await pupil.page.getByText(/envia automaticamente o resultado por tema/).waitFor();
+  assert.equal(posts.length,0);
+  const pupilCard=pupil.page.locator('.tutoring-assigned-exam[data-exam-id="'+id+'"]');
+  assert(await pupilCard.getByRole('button',{name:'Abrir prova solicitada'}).isVisible());
+  await pupilCard.getByRole('button',{name:'Abrir prova solicitada'}).click();
+  for(let i=0;i<3;i++){await answerCurrent(pupil.page,false);if(i<2)await pupil.page.locator('#learning-question-next').click()}
+  await pupil.page.locator('#learning-grade').click();await pupil.page.getByText('Resultado entregue ao tutor.').waitFor();
+  assert.equal(posts.length,1);assert.deepEqual(posts[0],{id,topics:[{topic:'consent',correct:0,total:3}]});
+  assert.equal(await pupil.page.evaluate(()=>TagLabLearning.recentExamDays(TagLabStorage.readJSON('taglab_learning_v2').history).length),0);
+  await tutor.page.clock.fastForward(20000);
+  const tutorCard=tutor.page.locator('.tutoring-assigned-exam[data-exam-id="'+id+'"]');
+  await tutorCard.getByText('Resultado da prova solicitada').waitFor();
+  assert.match(await tutorCard.innerText(),/0 de 3 acertos · 3 erros/);assert.match(await tutorCard.innerText(),/0% · 0\/3 acertos/);
+  assert.equal(await tutorCard.locator('.tutoring-exam-ring svg').count(),1);assert.equal(await tutorCard.locator('.tutoring-exam-bars meter').count(),1);
+  const voluntaryChart=tutor.page.locator('.tutoring-team > article > .tutoring-exam');
+  assert.match(await voluntaryChart.innerText(),/40% · 2\/5 acertos/);assert.deepEqual(voluntary,original);assert.equal(progressPosts,0);
+  const receipt=await pupil.page.evaluate(async body=>{const r=await fetch('/api/learning/submit-exam',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}},posts[0]);
+  assert.equal(receipt.status,200);assert.deepEqual(posts[1],posts[0]);assert.equal(storedResults,1);
+  await tutor.page.clock.fastForward(20000);assert.equal(await tutor.page.locator('.tutoring-assigned-exam[data-exam-id="'+id+'"]').count(),1);
+  assert.equal(await outsider.page.locator('.tutoring-assigned-exam,.tutoring-exam-ring').count(),0);
+  assert.equal(await pupil.page.locator('.tutoring-exam-recommendations').count(),0);
+  assert.deepEqual([...pupil.errors,...tutor.errors,...outsider.errors],[]);
+ }finally{await pupil.context.close();await tutor.context.close();await outsider.context.close()}
+});
+
+test('without migration capability neither role requests or displays assigned exams',async()=>{
+ for(const isTutor of [true,false]){
+  let examReads=0;
+  const s=await open({apiHandler:route=>{
+   const op=route.request().url().split('/').at(-1);
+   if(op!=='me'){examReads++;return route.fulfill({status:503,json:{error:'Migração indisponível'}})}
+   return route.fulfill({json:{user:{name:'Pessoa fictícia',email:'migration@dp6.com.br',isTutor},tutor:null,mentees:isTutor?[{name:'Pupilo fictício',email:'pupilo@dp6.com.br',summary:null}]:[],feedback:[],progress:null,capabilities:{assignedExam:false}}});
+  }});
+  try{await navigate(s.page,'tutoria');await s.page.getByText('Pessoa fictícia',{exact:true}).waitFor();assert.equal(await s.page.locator('.tutoring-assigned-exam').count(),0);assert.equal(await s.page.getByRole('button',{name:'Solicitar prova ao pupilo'}).count(),0);assert.equal(examReads,0);assert.deepEqual(s.errors,[])}finally{await s.context.close()}
+ }
 });
