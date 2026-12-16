@@ -4,6 +4,7 @@
  if(!root)return;
  let data=null,busy=false,statusText='Conferindo sua sessão…',statusError=false;
  const drafts=new Map();
+ let reportPanels=new Map(),previousReportPanels=new Map();
  let pupilExams=null,tutorExams=null;
  const ymd=key=>typeof key==='string'?key.split('-').reverse().join('/'):'';
  const future=key=>new Date(Date.parse(key+'T00:00:00Z')+15*86400000).toISOString().slice(0,10);
@@ -24,7 +25,7 @@
   return [read(own,pupilExams),read(team,tutorExams)];
  }
  function applySnapshot(next,[own,team]){
-  if(data?.user.email!==next?.user.email)drafts.clear();
+  if(data?.user.email!==next?.user.email){drafts.clear();reportPanels.clear();previousReportPanels.clear();}
   data=next;pupilExams=own;tutorExams=team;
  }
  function clearAccount(){
@@ -69,7 +70,10 @@
   if(!item.result)return block;
   const result=validatedTopics(item.result);
   if(!result){block.append(el('p','Resultado por tema indisponível. Nenhum percentual foi calculado.','muted'));return block;}
-  if(asTutor)block.append(renderExam({examTopics:item.result},{title:'Resultado da prova solicitada'}));
+  if(asTutor){
+   block.append(renderExam({examTopics:item.result},{title:'Resultado da prova solicitada',reportKey:'assigned:'+item.id,baseline:item.baseline??[]}));
+   return block;
+  }
   const list=el('ul'),best=[...result].sort((a,b)=>b.correct-a.correct)[0],
     needs=[...result].sort((a,b)=>(b.total-b.correct)-(a.total-a.correct))[0];
   const emphasis=[best?.correct?'Mais acertos: '+topicTitle(best.topic):'',needs&&needs.total-needs.correct?'Mais erros: '+topicTitle(needs.topic):''].filter(Boolean);
@@ -153,7 +157,7 @@
   const day=formatter.format(new Date(sharedAt));
   const suggested=new Date(Date.parse(day+'T00:00:00Z')+15*86400000).toISOString().slice(0,10);
   const block=el('aside',undefined,'tutoring-alignment');
-  block.append(el('strong','Próximo alinhamento'),el('p','A partir de '+shortDate(suggested)+', combine com o pupilo um horário para revisar a prática. Nenhuma reunião foi marcada.'));
+  block.append(el('strong','Revisão com o tutor'),el('p','Próximo alinhamento: a partir de '+shortDate(suggested)+', combine com o pupilo um horário para revisar a prática. Nenhuma reunião foi marcada.'));
   return block;
  }
  function validatedTopics(raw){
@@ -162,17 +166,18 @@
    .map(r=>({...r,wrong:r.total-r.correct,label:topicTitle(r.topic)}));
   return topics.length===raw.length&&new Set(topics.map(t=>t.topic)).size===topics.length?topics:null;
  }
- function renderExam(payload,{title}={}){
+ function renderExam(payload,{title,reportKey,baseline}={}){
   if(!payload)return null;
   const windowReport=payload?.examWindow;
   const raw=windowReport?.topics??payload?.examTopics;
-  const section=el('section',undefined,'tutoring-exam');
-  section.append(el('h6',title||(windowReport?'Desempenho nos últimos 15 dias':'Último simulado compartilhado')));
-  if(windowReport) section.append(el('p',shortDate(windowReport.start)+' a '+shortDate(windowReport.end)+' · cada questão tem o mesmo peso.','muted'));
+  const section=el('section',undefined,'tutoring-exam'),results=el('div',undefined,'tutoring-exam-results');
+  section.append(results);
+  results.append(el('h6',title||(windowReport?'Desempenho nos últimos 15 dias':'Último simulado compartilhado')));
+  if(windowReport) results.append(el('p',shortDate(windowReport.start)+' a '+shortDate(windowReport.end)+' · cada questão tem o mesmo peso.','muted'));
   const topics=validatedTopics(raw);
   if(!topics){
    const absence=windowReport&&Array.isArray(raw)&&!raw.length?'Sem questões avaliadas no período deste detalhamento.':raw===undefined?'Detalhamento por tema não recebido: resumo legado ou incompleto.':'O detalhamento por tema recebido está ausente ou inválido.';
-   section.append(el('p',absence+' Ausência de dados não significa zero acertos.','tutoring-exam-absence'));
+   results.append(el('p',absence+' Ausência de dados não significa zero acertos.','tutoring-exam-absence'));
    return section;
   }
   const total=topics.reduce((n,t)=>n+t.total,0),correct=topics.reduce((n,t)=>n+t.correct,0),rate=correct/total;
@@ -188,29 +193,42 @@
    graphic.append(arc);
   }
   ring.append(graphic,el('span',Math.round(rate*100)+'%'));
-  chart.append(ring,el('p',correct+' de '+total+' acertos · '+(total-correct)+' erros'));
-  section.append(chart,el('p','Acertos por tema','tutoring-exam-label'));
+  chart.append(ring,el('p',Math.round(rate*100)+'% · '+correct+' de '+total+' acertos · '+(total-correct)+' erros'));
+  const details=el('details',undefined,'tutoring-exam-details');
+  details.open=Boolean(previousReportPanels.get(reportKey)?.open);
+  if(reportKey)reportPanels.set(reportKey,details);
+  details.append(el('summary','Acertos por tema'));
+  results.append(chart,details);
   const rows=el('ul',undefined,'tutoring-exam-bars');
   for(const t of topics){
    const row=el('li'),meter=el('meter');meter.max=t.total;meter.value=t.correct;
    const sample=Math.round(100*t.correct/t.total)+'% · '+t.correct+'/'+t.total+' acertos';
    meter.setAttribute('aria-label',t.label+': '+sample);
-   row.append(el('span',t.label+' · '+sample),meter);rows.append(row);
+   row.append(el('span',t.label+' · '+sample),meter);
+   if(baseline){
+    const base=baseline.find(r=>r.topic===t.topic);
+    row.append(el('span',base&&base.total>=3&&t.total>=3?'Antes: '+base.correct+'/'+base.total+' ('+Math.round(100*base.correct/base.total)+'%)':'Sem amostra suficiente para comparar','muted'));
+   }
+   rows.append(row);
   }
   for(const t of window.TagLabQuestionBank?.topics||[]){
    if(topics.some(row=>row.topic===t.id))continue;
    const row=el('li',undefined,'tutoring-exam-unassessed');
    row.append(el('span',t.label),el('span','Não avaliado neste envio · sem questões','muted'));rows.append(row);
   }
-  section.append(rows,el('p','Sugestões de conteúdo','tutoring-exam-label'));
+  details.append(rows);
+  if(baseline)details.append(el('p','Comparação de prática, não prova de domínio. As questões e dificuldades podem ser diferentes.','muted'));
+  const suggestions=el('section',undefined,'tutoring-exam-suggestions');
+  suggestions.append(el('h6','Sugestões de conteúdo'));
+  section.append(suggestions);
   const priorities=topics.filter(t=>t.wrong>0&&Object.hasOwn(nextPractice,t.topic))
    .sort((a,b)=>Number(b.total>=2)-Number(a.total>=2)||b.wrong-a.wrong||b.wrong/b.total-a.wrong/a.total||a.topic.localeCompare(b.topic)).slice(0,3);
   if(priorities.length){
    const list=el('ul',undefined,'tutoring-exam-recommendations');
    for(const t of priorities){const item=el('li');item.append(el('strong',t.label+' · '+t.wrong+' de '+t.total+' com erro'+(t.total===1?' (amostra pequena)':'')),el('p',nextPractice[t.topic]));list.append(item);}
-   section.append(list);
-  }else section.append(el('p',correct===total?'Nenhum erro neste simulado. Se quiser confirmar o aprendizado, combine um cenário diferente.':'Ainda não há sugestão para os temas com erro neste simulado.','muted'));
-  section.append(el('p','Sugestões para o tutor revisar. Nada é enviado automaticamente ao pupilo.','muted'));
+   suggestions.append(list);
+  }else suggestions.append(el('p',correct===total?'Nenhum erro neste simulado. Se quiser confirmar o aprendizado, combine um cenário diferente.':'Ainda não há sugestão para os temas com erro neste simulado.','muted'));
+  suggestions.append(el('p','Sugestões para o tutor revisar. Nada é enviado automaticamente ao pupilo.','muted'));
   return section;
  }
  async function mutate(path,input,success){
@@ -274,6 +292,8 @@
   finally{busy=false;render();document.querySelector('#tutoring-refresh')?.focus()}
  }
  function render(){
+  previousReportPanels=reportPanels;reportPanels=new Map();
+  const focusedReport=[...previousReportPanels].find(([,panel])=>document.activeElement?.parentElement===panel)?.[0];
   root.replaceChildren();
   const top=el('div',undefined,'section-top'),heading=el('div');heading.append(el('span','CONTA E ACOMPANHAMENTO','eyebrow'),el('h3',data?'Minha tutoria':'Conecte sua conta DP6'));top.append(heading);root.append(top);
   const status=el('p',statusText,'tutoring-status'+(statusError?' is-error':''));status.id='tutoring-status';status.setAttribute('role',statusError?'alert':'status');root.append(status);
@@ -311,7 +331,7 @@
   if(data.user.isTutor){const team=el('section',undefined,'tutoring-card tutoring-team');team.append(el('h4','Meus alunos'),el('p','Você acompanha somente os alunos vinculados a você pela administração.'));
    if(!data.mentees.length)team.append(el('p','Nenhum aluno atribuído a você por enquanto.'));
    for(const p of data.mentees){const card=el('article',undefined,'tutoring-feedback');card.append(el('h5',p.name),el('p',p.email),el('p',progressText(p.summary)));if(p.shared_at)card.append(el('small','Autoavaliação enviada em '+date(p.shared_at)));
-    const exam=renderExam(p.summary);if(exam)card.append(exam);else if(data.capabilities?.examTopicSummary)card.append(el('p','Sem resultados por tema compartilhados para este período.','muted'));
+    const exam=renderExam(p.summary,{reportKey:'shared:'+p.email});if(exam)card.append(exam);else if(data.capabilities?.examTopicSummary)card.append(el('p','Sem resultados por tema compartilhados para este período.','muted'));
     const next=alignment(p.shared_at);if(next)card.append(next);
     const form=el('form'),label=el('label','Orientação e próxima prática'),input=el('textarea');input.maxLength=2000;input.minLength=5;input.required=true;input.rows=3;input.value=drafts.get(p.email)||'';input.addEventListener('input',()=>drafts.set(p.email,input.value));input.placeholder='Dê um feedback concreto e combine a próxima prática. Use exemplos sem informações de clientes.';label.append(input);const submit=el('button','Enviar orientação');submit.type='submit';submit.disabled=busy;form.append(label,submit);form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();drafts.set(p.email,input.value);if(await mutate('feedback',{learnerEmail:p.email,message},'Orientação registrada e disponível para o aluno.')){drafts.delete(p.email);render()}});card.append(form);renderTutorExams(card,p);team.append(card)}root.append(team);
   }
@@ -332,7 +352,8 @@
     feedback.append(card);
   }
   root.append(feedback);
-
+  if(focusedReport)reportPanels.get(focusedReport)?.querySelector?.('summary')?.focus();
+  previousReportPanels.clear();
  }
  document.querySelector('#account-open')?.addEventListener('click',()=>{window.TagLab?.navigate('tutoria');if(!busy)load()});
  window.addEventListener?.('taglab:navigate',()=>{refreshLocalStudy();scheduleSync(0)});
