@@ -35,7 +35,6 @@ main > .tab:not([hidden]) { animation:taglab-tab-in 170ms ease-out; }
   body.navigation-hidden #site-navigation { box-shadow:none; }
   #site-navigation nav { display:grid; grid-template-columns:minmax(0,1fr); margin:0; overflow-y:auto; }
   #site-navigation nav button { min-height:44px; white-space:normal; }
-  #site-navigation nav #account-open { padding-top:12px; border-top:1px solid #484238; border-left:0; margin:6px 0 0; }
   body.navigation-overlay { overflow:hidden; }
   .navigation-scrim {
     display:block; position:fixed; z-index:32; inset:0; width:100%; height:100%;
@@ -75,4 +74,11 @@ main > .tab:not([hidden]) { animation:taglab-tab-in 170ms ease-out; }
 @media (forced-colors: active) {
   #site-navigation .nav-category summary::after { border-color:ButtonText; }
   #site-navigation .nav-category summary:focus-visible { outline-color:Highlight; }
+}
+
+/* Keep tutoring visible below the scrollable category list. */
+#site-navigation .side-bottom .side-tutoring { display:block; margin:0 0 8px; overflow:visible; }
+#site-navigation .side-tutoring #account-open {
+  width:100%; min-height:44px; margin:0; padding:10px 12px; border:1px solid #665735;
+  border-radius:9px; font-size:.875rem; font-weight:700;
 }
