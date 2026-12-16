@@ -265,11 +265,11 @@ test('sidebar categories keep shortcuts, selection and study routes usable',asyn
    assert(await config.evaluate(el=>el.open));
    assert.equal(await config.locator('[data-tab="guia"]').getAttribute('aria-current'),'page');
    assert.equal(await sidebar.locator('nav button').last().getAttribute('id'),'account-open');
-   const footer=sidebar.locator('.side-bottom'), tutoring=footer.getByRole('button',{name:'Minha Tutoria'});
+   const footer=sidebar.locator('.side-bottom'), tutoring=footer.locator('#account-open');
    assert.equal(await sidebar.locator('.nav-category #account-open').count(),0);
    assert.doesNotMatch(await footer.innerText(),/window\.dataLayer|Dados fictícios|Nenhuma cobrança real/);
    if(viewport.width<1000)await s.page.locator('#toggle-navigation').click();
-   assert(await footer.getByRole('button',{name:'Reiniciar sessão de teste'}).isVisible());
+   assert.equal(await footer.locator('#reset').count(),0);
    await tutoring.click();
    assert(await s.page.locator('#tutoria').isVisible());
    assert.equal(await tutoring.getAttribute('aria-current'),'page');
